@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import {
   buildSpriteSheetCanvas,
   getSpriteDefinition,
+  getSpriteDefinitionForCharacter,
   registerBiomeTextures,
 } from '../assets';
 import { ENVIRONMENT_REGISTRY } from '../battlefield/EnvironmentRegistry';
@@ -53,9 +54,7 @@ export class BootScene extends Phaser.Scene {
         characterAnimationRegistry.registerTextureInPhaser(this.textures, activeCfg, img, activeCfg.spriteSheet);
       } else {
         // Fallback procedural placeholder if disk spritesheet is temporarily missing
-        const fallbackDef = getSpriteDefinition(
-          activeCfg.id === 'ivy_knight' ? 'sheet_hero_kael' : activeCfg.id.replace('hero_', 'sheet_hero_').replace('mon_', 'sheet_mon_').replace('boss_', 'sheet_boss_'),
-        );
+        const fallbackDef = getSpriteDefinitionForCharacter(activeCfg.id);
         if (fallbackDef) {
           const canvas = buildSpriteSheetCanvas(fallbackDef);
           characterAnimationRegistry.registerTextureInPhaser(this.textures, activeCfg, canvas);

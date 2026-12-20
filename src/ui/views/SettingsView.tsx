@@ -1,6 +1,7 @@
 import type { FxIntensity, GameSettings } from '../../shared/types';
 import { CURRENT_SCHEMA_VERSION } from '../../modules/database';
 import { useI18n } from '../../modules/localization';
+import { useAuth } from '../../modules/auth';
 import { soundFX } from '../../game/audio';
 
 interface SettingsViewProps {
@@ -15,6 +16,7 @@ export function SettingsView({
   onResetDefaults,
 }: SettingsViewProps) {
   const { dict, locales, setLocale } = useI18n();
+  const { user } = useAuth();
 
   const toggle = (key: 'audioEnabled' | 'scanlinesEnabled' | 'reducedMotion') => {
     const next = !settings[key];
@@ -55,7 +57,10 @@ export function SettingsView({
               {dict.settings.languageTitle}
             </h3>
             <p className="mt-0.5 text-xs text-[#82739d]">
-              {dict.settings.languageHint}
+              {dict.settings.languageHint}{' '}
+              <span className={user ? 'text-[#86efac]' : 'text-[#fde68a]'}>
+                {user ? dict.account.languageSavedAccount : dict.account.languageSavedLocal}
+              </span>
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">

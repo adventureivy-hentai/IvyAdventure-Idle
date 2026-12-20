@@ -1,0 +1,801 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player account profile isolated to the owning authenticated user. Contains PII (email) and progression metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "description": "Unique display username chosen by the player.",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "usernameLower": {
+          "type": "string",
+          "description": "Lowercase normalized username used to enforce uniqueness.",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Player email address (PII, owner-only read).",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "commanderLevel": {
+          "type": "integer",
+          "description": "Commander progression level starting at 1."
+        },
+        "language": {
+          "type": "string",
+          "description": "Selected interface locale.",
+          "enum": ["en", "pt-BR", "es"]
+        },
+        "avatarId": {
+          "type": "string",
+          "description": "Permanent character ID used as the player profile avatar.",
+          "enum": [
+            "hero_lyra_crimson",
+            "hero_kael_shadow",
+            "hero_soren_gale",
+            "hero_mira_thorn",
+            "hero_vael_astral"
+          ]
+        },
+        "stage": {
+          "type": "integer",
+          "description": "Highest active stage reached."
+        },
+        "wave": {
+          "type": "integer",
+          "description": "Active wave within the stage."
+        },
+        "emailVerified": {
+          "type": "boolean",
+          "description": "Snapshot of whether the user has verified their email address."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account was registered."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "usernameLower",
+        "email",
+        "commanderLevel",
+        "language",
+        "avatarId",
+        "stage",
+        "wave",
+        "emailVerified",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Atomic uniqueness reservation mapping lowercase username to owning UID. Contains no PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "createdAt"]
+    },
+    "PlayerCoreSave": {
+      "title": "PlayerCoreSave",
+      "description": "Versioned owner-writable cloud save containing safe client preferences, formation, active biome, and region checkpoints. Protected by monotonic revision numbers for optimistic concurrency conflict detection. Never stores authoritative currencies or inventory.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schemaVersion": { "type": "integer", "minimum": 1, "maximum": 99 },
+        "revision": { "type": "integer", "minimum": 1 },
+        "language": { "type": "string", "enum": ["en", "pt-BR", "es"] },
+        "settings": {
+          "type": "object",
+          "properties": {
+            "audioEnabled": { "type": "boolean" },
+            "scanlinesEnabled": { "type": "boolean" },
+            "reducedMotion": { "type": "boolean" },
+            "fxIntensity": { "type": "string", "enum": ["low", "normal", "high"] },
+            "battleSpeed": { "type": "integer", "enum": [1, 2, 3] }
+          },
+          "required": ["audioEnabled", "scanlinesEnabled", "reducedMotion", "fxIntensity", "battleSpeed"]
+        },
+        "formation": {
+          "type": "array",
+          "description": "Ordered 5-hero permanent IDs.",
+          "minItems": 5,
+          "maxItems": 5
+        },
+        "activeBiome": {
+          "type": "string",
+          "enum": [
+            "ruined_village",
+            "dark_castle",
+            "cursed_forest",
+            "ancient_ruins",
+            "magical_dungeon",
+            "forgotten_forest",
+            "cursed_kingdom",
+            "abyssal_fortress"
+          ]
+        },
+        "regionProgress": {
+          "type": "object",
+          "description": "Map of biome key to unlocked/highestStage/highestWave snapshot."
+        },
+        "checksum": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "clientDeviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "schemaVersion",
+        "revision",
+        "language",
+        "settings",
+        "formation",
+        "activeBiome",
+        "regionProgress",
+        "checksum",
+        "clientDeviceId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlayerVaultState": {
+      "title": "PlayerVaultState",
+      "description": "Strictly server-authoritative player vault. Client reads are owner-only; ALL client writes are denied in firestore.rules and must happen via Cloud Functions / Admin SDK to prevent currency, inventory, hero, or reward tampering.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "schemaVersion": { "type": "integer" },
+        "revision": { "type": "integer" },
+        "commanderLevel": { "type": "integer" },
+        "currencies": { "type": "object" },
+        "heroCollection": { "type": "array" },
+        "heroLevels": { "type": "object" },
+        "inventory": { "type": "array" },
+        "equipment": { "type": "object" },
+        "forge": { "type": "object" },
+        "quests": { "type": "object" },
+        "achievements": { "type": "array" },
+        "dungeons": { "type": "object" },
+        "pets": { "type": "object" },
+        "events": { "type": "object" },
+        "guild": { "type": ["object", "null"] },
+        "claimedRewardIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "schemaVersion", "revision", "commanderLevel", "currencies", "updatedAt"]
+    },
+    "RewardClaim": {
+      "title": "RewardClaim",
+      "description": "Immutable idempotency ledger entry keyed by deterministic claimId. Written strictly by trusted backend / Cloud Functions to prevent duplicate reward claims.",
+      "type": "object",
+      "properties": {
+        "claimId": { "type": "string" },
+        "uid": { "type": "string" },
+        "sourceType": { "type": "string" },
+        "sourceId": { "type": "string" },
+        "rewards": { "type": "object" },
+        "claimedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["claimId", "uid", "sourceType", "sourceId", "rewards", "claimedAt"]
+    },
+    "GameDefinitionDoc": {
+      "title": "GameDefinitionDoc",
+      "description": "Permanent static game definitions separated from individual player-owned data. Read-only for players; writable only by verified admins.",
+      "type": "object",
+      "properties": {
+        "definitionId": { "type": "string" },
+        "schemaVersion": { "type": "integer" },
+        "payload": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["definitionId", "schemaVersion", "payload", "updatedAt"]
+    },
+    "ForgeReceipt": {
+      "title": "ForgeReceipt",
+      "description": "Immutable server-timestamped audit log for blacksmith operations on cloud accounts.",
+      "type": "object",
+      "properties": {
+        "receiptId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "action": {
+          "type": "string",
+          "enum": ["enhance", "craft", "fuse", "dismantle", "awaken", "attributes", "progression"]
+        },
+        "targetItemId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetInstanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "goldDelta": { "type": "integer" },
+        "xpGained": { "type": "integer" },
+        "afterLevel": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "receiptId",
+        "uid",
+        "action",
+        "targetItemId",
+        "goldDelta",
+        "xpGained",
+        "afterLevel",
+        "createdAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator marker document. Client writes are strictly forbidden.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["uid"]
+    },
+    "EncounterReceipt": {
+      "title": "EncounterReceipt",
+      "description": "Immutable server-timestamped encounter audit log for world regions, dungeons, and endless tower runs.",
+      "type": "object",
+      "properties": {
+        "receiptId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "mode": { "type": "string", "enum": ["region_stage", "dungeon", "tower"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "stageOrFloor": { "type": "integer", "minimum": 1 },
+        "victory": { "type": "boolean" },
+        "goldEarned": { "type": "integer", "minimum": 0 },
+        "xpEarned": { "type": "integer", "minimum": 0 },
+        "gemsEarned": { "type": "integer", "minimum": 0 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "receiptId",
+        "uid",
+        "mode",
+        "targetId",
+        "stageOrFloor",
+        "victory",
+        "goldEarned",
+        "xpEarned",
+        "gemsEarned",
+        "createdAt"
+      ]
+    },
+    "ProgressionReceipt": {
+      "title": "ProgressionReceipt",
+      "description": "Immutable server-timestamped audit log for quest claims, achievement claims, pet unlocks/upgrades, and daily/weekly server resets.",
+      "type": "object",
+      "properties": {
+        "receiptId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kind": {
+          "type": "string",
+          "enum": ["quest_claim", "achievement_claim", "pet_unlock", "pet_upgrade", "daily_reset", "weekly_reset"]
+        },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "gemsDelta": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "goldDelta": { "type": "integer", "minimum": -100000, "maximum": 100000 },
+        "dateKey": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "receiptId",
+        "uid",
+        "kind",
+        "targetId",
+        "gemsDelta",
+        "goldDelta",
+        "dateKey",
+        "createdAt"
+      ]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Sanitized, PII-free public commander profile synchronized with privacy settings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 20, "pattern": "^[a-zA-Z0-9_]+$" },
+        "usernameLower": { "type": "string", "minLength": 3, "maxLength": 20, "pattern": "^[a-z0-9_]+$" },
+        "avatarId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "commanderLevel": { "type": "integer" },
+        "squadPower": { "type": "integer" },
+        "highestStage": { "type": "integer" },
+        "highestTowerFloor": { "type": "integer" },
+        "achievementsCount": { "type": "integer" },
+        "achievementIds": { "type": "array" },
+        "mainTeam": { "type": "array" },
+        "activePetId": { "type": ["string", "null"] },
+        "activeTitleId": { "type": ["string", "null"] },
+        "activeFrameId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "activeEmblemId": { "type": ["string", "null"] },
+        "guildId": { "type": ["string", "null"] },
+        "guildName": { "type": ["string", "null"] },
+        "guildTag": { "type": ["string", "null"] },
+        "guildRole": { "type": ["string", "null"] },
+        "profileVisibility": { "type": "string", "enum": ["public", "friends", "private"] },
+        "isDiscoverable": { "type": "boolean" },
+        "showMainTeam": { "type": "boolean" },
+        "showAchievements": { "type": "boolean" },
+        "showProgression": { "type": "boolean" },
+        "allowFriendRequests": { "type": "boolean" },
+        "allowGuildInvites": { "type": "boolean" },
+        "allowDirectMessages": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "username",
+        "usernameLower",
+        "avatarId",
+        "commanderLevel",
+        "squadPower",
+        "highestStage",
+        "highestTowerFloor",
+        "achievementsCount",
+        "achievementIds",
+        "mainTeam",
+        "activeFrameId",
+        "profileVisibility",
+        "isDiscoverable",
+        "showMainTeam",
+        "showAchievements",
+        "showProgression",
+        "allowFriendRequests",
+        "allowGuildInvites",
+        "allowDirectMessages",
+        "updatedAt"
+      ]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Authenticated player-to-player friend request.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fromUsername": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "fromAvatarId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "fromLevel": { "type": "integer" },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "toUsername": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "requestId",
+        "fromUid",
+        "fromUsername",
+        "fromAvatarId",
+        "fromLevel",
+        "toUid",
+        "toUsername",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Mutual friendship edge between two authenticated commanders.",
+      "type": "object",
+      "properties": {
+        "edgeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uidA": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uidB": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "usernameA": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "usernameB": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "acceptedFromRequestId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["edgeId", "uidA", "uidB", "usernameA", "usernameB", "acceptedFromRequestId", "createdAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "Owner-only record of a blocked player UID.",
+      "type": "object",
+      "properties": {
+        "blockedUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "blockedUsername": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockedUid", "blockedUsername", "createdAt"]
+    },
+    "ChatRateLimit": {
+      "title": "ChatRateLimit",
+      "description": "Server-timestamped anti-spam cooldown document updated atomically with chat posts.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lastMessageAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "lastMessageAt"]
+    },
+    "GuildRecord": {
+      "title": "GuildRecord",
+      "description": "Persistent player guild with level, XP, settings, HQ stats, and announcement.",
+      "type": "object",
+      "properties": {
+        "guildId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "nameLower": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "tag": { "type": "string", "minLength": 2, "maxLength": 5 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 240 },
+        "announcement": { "type": "string", "minLength": 0, "maxLength": 280 },
+        "announcementAuthor": { "type": "string", "minLength": 0, "maxLength": 20 },
+        "leaderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "emblemColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "joinMode": { "type": "string", "enum": ["open", "approval", "invite_only"] },
+        "minLevel": { "type": "integer" },
+        "level": { "type": "integer" },
+        "xp": { "type": "integer" },
+        "totalContributions": { "type": "integer" },
+        "memberCount": { "type": "integer" },
+        "maxMembers": { "type": "integer" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "guildId",
+        "name",
+        "nameLower",
+        "tag",
+        "description",
+        "announcement",
+        "announcementAuthor",
+        "leaderUid",
+        "emblemColor",
+        "joinMode",
+        "minLevel",
+        "level",
+        "xp",
+        "totalContributions",
+        "memberCount",
+        "maxMembers",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GuildMember": {
+      "title": "GuildMember",
+      "description": "Guild roster entry tracking role and contributions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "guildId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "avatarId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "commanderLevel": { "type": "integer" },
+        "role": { "type": "string", "enum": ["leader", "officer", "member"] },
+        "weeklyContribution": { "type": "integer" },
+        "totalContribution": { "type": "integer" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "guildId",
+        "username",
+        "avatarId",
+        "commanderLevel",
+        "role",
+        "weeklyContribution",
+        "totalContribution",
+        "joinedAt",
+        "updatedAt"
+      ]
+    },
+    "GuildApplication": {
+      "title": "GuildApplication",
+      "description": "Pending membership request from a player to a guild.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "guildId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "avatarId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "commanderLevel": { "type": "integer" },
+        "note": { "type": "string", "minLength": 0, "maxLength": 140 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "guildId", "username", "avatarId", "commanderLevel", "note", "status", "createdAt"]
+    },
+    "GuildMission": {
+      "title": "GuildMission",
+      "description": "Shared cooperative guild mission document.",
+      "type": "object",
+      "properties": {
+        "missionId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "guildId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "templateId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "progress": { "type": "integer" },
+        "target": { "type": "integer" },
+        "xpReward": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "claimedByUids": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["missionId", "guildId", "templateId", "progress", "target", "xpReward", "completed", "claimedByUids", "updatedAt"]
+    },
+    "GuildInvite": {
+      "title": "GuildInvite",
+      "description": "Direct guild invitation sent by a guild leader or officer to an authenticated player.",
+      "type": "object",
+      "properties": {
+        "inviteId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "guildId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "guildName": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "guildTag": { "type": "string", "minLength": 2, "maxLength": 5 },
+        "invitedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "invitedByUsername": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "toUsername": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "inviteId",
+        "guildId",
+        "guildName",
+        "guildTag",
+        "invitedByUid",
+        "invitedByUsername",
+        "toUid",
+        "toUsername",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time Global, Guild, or Private chat message.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "channel": { "type": "string", "enum": ["global", "guild", "dm"] },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderUsername": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "senderAvatarId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "senderTitleId": { "type": ["string", "null"] },
+        "senderGuildTag": { "type": ["string", "null"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 280 },
+        "deleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["messageId", "channel", "senderUid", "senderUsername", "senderAvatarId", "text", "deleted", "createdAt"]
+    },
+    "DirectThread": {
+      "title": "DirectThread",
+      "description": "Metadata envelope for a 1-on-1 private message conversation.",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uidA": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uidB": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "usernameA": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "usernameB": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "avatarA": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "avatarB": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "lastMessagePreview": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "lastMessageSenderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lastMessageAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "threadId",
+        "uidA",
+        "uidB",
+        "usernameA",
+        "usernameB",
+        "avatarA",
+        "avatarB",
+        "lastMessagePreview",
+        "lastMessageSenderUid",
+        "lastMessageAt"
+      ]
+    },
+    "ModerationMute": {
+      "title": "ModerationMute",
+      "description": "Admin-managed chat mute record blocking abusive accounts server-side.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "mutedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "mutedUntil": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "reason", "mutedByUid", "mutedUntil", "createdAt"]
+    },
+    "PlayerReport": {
+      "title": "PlayerReport",
+      "description": "User-submitted report against a player, message, or guild reviewed by moderators.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reporterUsername": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "targetType": { "type": "string", "enum": ["player", "message", "guild"] },
+        "targetUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetUsername": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "messageId": { "type": ["string", "null"] },
+        "channel": { "type": ["string", "null"] },
+        "excerpt": { "type": "string", "minLength": 0, "maxLength": 280 },
+        "reason": { "type": "string", "enum": ["spam", "harassment", "inappropriate", "cheating", "other"] },
+        "details": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "status": { "type": "string", "enum": ["open", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "reviewedByUid": { "type": ["string", "null"] },
+        "reviewedAt": { "type": ["string", "format", "null"] }
+      },
+      "required": [
+        "reportId",
+        "reporterUid",
+        "reporterUsername",
+        "targetType",
+        "targetUid",
+        "targetUsername",
+        "excerpt",
+        "reason",
+        "details",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only private player profile including email, language preference, avatar, and progression."
+    },
+    "/usernames/{usernameLower}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Public-get-only (no list) atomic username reservation ensuring unique usernames across all accounts."
+    },
+    "/public_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "PII-free public profile showcase synchronized with privacy toggles."
+    },
+    "/friend_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend request workflow scoped strictly to sender and recipient."
+    },
+    "/friendships/{edgeId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Verified mutual friendship edge created atomically upon request acceptance."
+    },
+    "/players/{userId}/blocked/{blockedUid}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "Owner-only blocked player registry checked by server rules on requests and DMs."
+    },
+    "/players/{userId}/chat_state/{stateDoc}": {
+      "schema": { "$ref": "#/entities/ChatRateLimit" },
+      "description": "Server-timestamped chat cooldown marker enforcing minimum message intervals."
+    },
+    "/guilds/{guildId}": {
+      "schema": { "$ref": "#/entities/GuildRecord" },
+      "description": "Guild headquarters metadata, XP/level, announcements, and join policy."
+    },
+    "/guilds/{guildId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/GuildMember" },
+      "description": "Guild member roles (leader, officer, member) and contribution totals."
+    },
+    "/guilds/{guildId}/applications/{applicantUid}": {
+      "schema": { "$ref": "#/entities/GuildApplication" },
+      "description": "Join applications reviewed by guild leaders and officers."
+    },
+    "/guilds/{guildId}/missions/{missionId}": {
+      "schema": { "$ref": "#/entities/GuildMission" },
+      "description": "Cooperative guild missions tracked by active guild members."
+    },
+    "/guilds/{guildId}/chat/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time guild chat strictly gated to current guild members."
+    },
+    "/guild_invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/GuildInvite" },
+      "description": "Guild invitations sent by leaders/officers to authenticated players."
+    },
+    "/global_chat/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time global realm chat protected by rate limits, moderation mutes, and reporting."
+    },
+    "/dm_threads/{threadId}": {
+      "schema": { "$ref": "#/entities/DirectThread" },
+      "description": "Private 1-on-1 message thread header scoped strictly to both participants."
+    },
+    "/dm_threads/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Private direct messages gated by thread membership, block list, and rate limit."
+    },
+    "/moderation_mutes/{userId}": {
+      "schema": { "$ref": "#/entities/ModerationMute" },
+      "description": "Server-enforced chat mute flags managed strictly by verified admins."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/PlayerReport" },
+      "description": "Player, message, and guild moderation reports readable and actionable by admins."
+    },
+    "/players/{userId}/saves/{saveSlot}": {
+      "schema": { "$ref": "#/entities/PlayerCoreSave" },
+      "description": "Versioned player cloud save slot ('core') with optimistic concurrency revision checks."
+    },
+    "/players/{userId}/vault/{vaultDoc}": {
+      "schema": { "$ref": "#/entities/PlayerVaultState" },
+      "description": "Server-authoritative player economy, heroes, inventory, gear, forge, quests, achievements, dungeons, pets, events, and guild state (client read-only)."
+    },
+    "/players/{userId}/reward_claims/{claimId}": {
+      "schema": { "$ref": "#/entities/RewardClaim" },
+      "description": "Immutable idempotency reward ledger preventing duplicate claims (client read-only)."
+    },
+    "/game_definitions/{definitionId}": {
+      "schema": { "$ref": "#/entities/GameDefinitionDoc" },
+      "description": "Permanent static game definitions strictly separated from player data (admin write-only)."
+    },
+    "/players/{userId}/forge_receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/ForgeReceipt" },
+      "description": "Immutable owner-created, server-timestamped ledger of blacksmith operations."
+    },
+    "/players/{userId}/encounter_receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/EncounterReceipt" },
+      "description": "Immutable owner-created, server-timestamped ledger of region, dungeon, and tower encounters."
+    },
+    "/players/{userId}/progression_receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/ProgressionReceipt" },
+      "description": "Immutable owner-created, server-timestamped ledger of quest/achievement claims, pet upgrades, and server-time resets."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Read-only admin membership markers managed strictly outside client SDKs."
+    }
+  }
+}

@@ -127,11 +127,60 @@ function drawFarTowersLayer(biome: BiomeDefinition): HTMLCanvasElement {
     ctx.fillRect(x, topY, 1, h - topY);
   }
 
-  // Dark distant gothic towers & spires
+  if (biome.artStyle === 'forest') {
+    // Giant distant elder pine & twisted willow silhouettes
+    const treeXs = [28, 86, 152, 224, 296, 368, 444, 494];
+    treeXs.forEach((tx, idx) => {
+      const trunkW = idx % 2 === 0 ? 10 : 8;
+      const crownH = 82 + (idx % 3) * 18;
+      const topY = 232 - crownH;
+      ctx.fillStyle = biome.farSilhouette;
+      ctx.fillRect(tx - Math.floor(trunkW / 2), topY + 24, trunkW, crownH - 24);
+      for (let tier = 0; tier < 3; tier++) {
+        const y0 = topY + tier * 16;
+        const span = 12 + tier * 8;
+        ctx.fillRect(tx - span, y0, span * 2, 14);
+      }
+      ctx.fillStyle = idx % 2 === 0 ? biome.windowGlow : biome.windowAltGlow;
+      ctx.fillRect(tx - 6, topY + 22, 2, 2);
+      ctx.fillRect(tx + 5, topY + 36, 2, 2);
+    });
+    return canvas;
+  }
+
+  if (biome.artStyle === 'fortress') {
+    // Jagged obsidian citadels & chain-linked basalt monoliths
+    const monoliths = [36, 112, 198, 286, 378, 464];
+    monoliths.forEach((mx, idx) => {
+      const mw = idx % 2 === 0 ? 28 : 22;
+      const mh = 104 + (idx % 3) * 18;
+      const topY = 232 - mh;
+      ctx.fillStyle = biome.farSilhouette;
+      ctx.fillRect(mx - mw / 2, topY + 18, mw, mh - 18);
+      // Battlement horns
+      ctx.fillRect(mx - mw / 2, topY, 6, 18);
+      ctx.fillRect(mx + mw / 2 - 6, topY, 6, 18);
+      // Glowing vertical magma/abyss rift inside spire
+      ctx.fillStyle = idx % 2 === 0 ? biome.windowGlow : biome.windowAltGlow;
+      ctx.fillRect(mx - 1, topY + 28, 2, 34);
+    });
+    return canvas;
+  }
+
+  // Dark distant gothic towers & spires (village / kingdom)
   const towers = [44, 118, 212, 310, 398, 468];
   towers.forEach((tx, idx) => {
     const tw = idx % 2 === 0 ? 24 : 18;
-    const th = idx === 2 || idx === 3 ? 116 : idx === 0 ? 96 : 84;
+    const th =
+      biome.artStyle === 'kingdom'
+        ? idx === 2 || idx === 3
+          ? 132
+          : 102
+        : idx === 2 || idx === 3
+          ? 116
+          : idx === 0
+            ? 96
+            : 84;
     const topY = 232 - th;
     ctx.fillStyle = biome.farSilhouette;
     ctx.fillRect(tx - tw / 2, topY + 26, tw, th);
@@ -141,11 +190,9 @@ function drawFarTowersLayer(biome: BiomeDefinition): HTMLCanvasElement {
       ctx.fillRect(tx - span, topY + r, span * 2, 1);
     }
     ctx.fillRect(tx, topY - 12, 1, 12);
-    // Cross finial on main spire
     if (idx === 2) {
       ctx.fillRect(tx - 3, topY - 9, 7, 1);
     }
-    // Faint glowing tower lancet windows
     ctx.fillStyle = idx % 2 === 0 ? biome.windowGlow : biome.windowAltGlow;
     ctx.fillRect(tx - 3, topY + 42, 2, 6);
     ctx.fillRect(tx + 2, topY + 42, 2, 6);
@@ -162,6 +209,72 @@ function drawMidVillageLayer(biome: BiomeDefinition): HTMLCanvasElement {
 
   const groundY = 232;
 
+  if (biome.artStyle === 'forest') {
+    // Misty mossy stone boundary & sunken shrine pillars
+    ctx.fillStyle = biome.midSilhouette;
+    ctx.fillRect(0, groundY - 14, w, 14);
+    const ancients = [38, 126, 226, 338, 448];
+    ancients.forEach((ax, idx) => {
+      const trunkW = idx % 2 === 0 ? 22 : 18;
+      const topY = groundY - (78 + (idx % 3) * 14);
+      ctx.fillStyle = biome.buildingColor;
+      ctx.fillRect(ax - trunkW / 2, topY, trunkW, groundY - topY);
+      // Roots flaring onto path
+      ctx.fillRect(ax - trunkW / 2 - 6, groundY - 12, 6, 12);
+      ctx.fillRect(ax + trunkW / 2, groundY - 10, 6, 10);
+      // Bioluminescent canopy boughs
+      ctx.fillStyle = biome.roofColor;
+      ctx.fillRect(ax - 34, topY - 16, 68, 24);
+      ctx.fillRect(ax - 24, topY - 28, 48, 14);
+      ctx.fillStyle = biome.floraColor;
+      ctx.fillRect(ax - 28, topY - 12, 56, 10);
+      // Glowing forest runes & hanging lantern pods
+      ctx.fillStyle = idx % 2 === 0 ? biome.windowGlow : biome.windowAltGlow;
+      ctx.fillRect(ax - 2, topY + 26, 4, 8);
+      ctx.fillRect(ax - 22, topY + 10, 3, 5);
+      ctx.fillRect(ax + 19, topY + 8, 3, 5);
+    });
+    // Bioluminescent mushroom clusters
+    for (let bx = 18; bx < w; bx += 54) {
+      ctx.fillStyle = biome.floraColor;
+      ctx.fillRect(bx, groundY - 8, 10, 8);
+      ctx.fillStyle = biome.floraGlow;
+      ctx.fillRect(bx - 1, groundY - 10, 12, 3);
+      ctx.fillRect(bx + 14, groundY - 6, 6, 2);
+    }
+    return canvas;
+  }
+
+  if (biome.artStyle === 'fortress') {
+    // Iron spikes, chains, and heavy obsidian rampart bastions
+    ctx.fillStyle = biome.midSilhouette;
+    ctx.fillRect(0, groundY - 26, w, 26);
+    for (let x = 0; x < w; x += 12) {
+      ctx.fillRect(x, groundY - 36, 5, 10);
+    }
+    const bastions = [24, 152, 294, 422];
+    bastions.forEach((bx, idx) => {
+      const bw = 64;
+      const bh = idx % 2 === 0 ? 86 : 74;
+      const topY = groundY - bh;
+      ctx.fillStyle = biome.buildingColor;
+      ctx.fillRect(bx, topY, bw, bh);
+      // Fortress crenellations
+      ctx.fillStyle = biome.roofColor;
+      for (let cx = bx; cx < bx + bw; cx += 12) {
+        ctx.fillRect(cx, topY - 10, 8, 10);
+      }
+      // Arch gate / Void brazier glow
+      ctx.fillStyle = '#07030c';
+      ctx.fillRect(bx + 22, groundY - 36, 20, 36);
+      ctx.fillStyle = idx % 2 === 0 ? biome.windowGlow : biome.windowAltGlow;
+      ctx.fillRect(bx + 28, topY + 18, 8, 16);
+      ctx.fillRect(bx + 10, topY + 24, 4, 8);
+      ctx.fillRect(bx + bw - 14, topY + 24, 4, 8);
+    });
+    return canvas;
+  }
+
   // Low stone wall & wrought-iron cemetery railing across back edge
   ctx.fillStyle = biome.midSilhouette;
   ctx.fillRect(0, groundY - 22, w, 22);
@@ -170,7 +283,7 @@ function drawMidVillageLayer(biome: BiomeDefinition): HTMLCanvasElement {
   }
   ctx.fillRect(0, groundY - 28, w, 1);
 
-  // Ancient ruined gothic cottages, crooked gables & archway ruins
+  // Ancient ruined gothic cottages, crooked gables & archway ruins (and royal banners for kingdom)
   const buildings = [
     { x: 10, bw: 58, bh: 66, ruinedRight: true, glow: biome.windowGlow },
     { x: 86, bw: 44, bh: 88, ruinedRight: false, glow: biome.windowAltGlow },
@@ -224,6 +337,14 @@ function drawMidVillageLayer(biome: BiomeDefinition): HTMLCanvasElement {
       ctx.fillStyle = '#fffbeb';
       ctx.fillRect(wx + 2, topY + 20, 2, 3);
       ctx.fillStyle = '#090612';
+    }
+
+    // Cursed Kingdom tattered royal crimson banners
+    if (biome.artStyle === 'kingdom') {
+      ctx.fillStyle = '#881337';
+      ctx.fillRect(b.x + Math.floor(b.bw / 2) - 4, topY + 38, 8, 22);
+      ctx.fillStyle = '#f5c451';
+      ctx.fillRect(b.x + Math.floor(b.bw / 2) - 1, topY + 42, 2, 12);
     }
 
     // Magical climbing vines & glowing blossoms

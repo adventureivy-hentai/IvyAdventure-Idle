@@ -1,4 +1,4 @@
-import { FastForward, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
+import { BarChart3, FastForward, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
 import { ENVIRONMENT_REGISTRY, type BiomeKey } from '../../game/battlefield';
 import type { BattleSpeed } from '../../shared/types';
 import { useI18n } from '../../modules/localization';
@@ -8,22 +8,26 @@ interface BattlefieldControlsProps {
   activeBiome: BiomeKey;
   paused: boolean;
   speed: BattleSpeed;
+  showCombatPanel: boolean;
   onSelectBiome: (biome: BiomeKey) => void;
   onTogglePause: () => void;
   onCycleSpeed: () => void;
   onNextWave: () => void;
   onResetScene: () => void;
+  onToggleCombatPanel: () => void;
 }
 
 export function BattlefieldControls({
   activeBiome,
   paused,
   speed,
+  showCombatPanel,
   onSelectBiome,
   onTogglePause,
   onCycleSpeed,
   onNextWave,
   onResetScene,
+  onToggleCombatPanel,
 }: BattlefieldControlsProps) {
   const { dict } = useI18n();
   const currentBiomeDesc = dict.battlefield.biomeDescriptions[activeBiome];
@@ -94,6 +98,21 @@ export function BattlefieldControls({
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>{dict.battlefield.resetView}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleClick(onToggleCombatPanel)}
+            aria-pressed={showCombatPanel}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs whitespace-nowrap shrink-0 cursor-pointer border-2 transition-colors ${
+              showCombatPanel
+                ? 'bg-[#241942] border-[#38bdf8] text-white'
+                : 'pixel-btn-secondary'
+            }`}
+            style={{ fontFamily: 'var(--font-pixel)' }}
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            <span>{dict.battlefield.combatPanelToggle}</span>
           </button>
         </div>
       </div>

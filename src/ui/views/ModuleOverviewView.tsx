@@ -1,7 +1,23 @@
+import { Clock } from 'lucide-react';
 import { useI18n } from '../../modules/localization';
 import { soundFX } from '../../game/audio';
 
-type FoundationSection = 'inventory' | 'forge' | 'shop' | 'quests' | 'dungeons' | 'guilds';
+export type FoundationSection =
+  | 'dungeons'
+  | 'tower'
+  | 'boss'
+  | 'exploration'
+  | 'collection'
+  | 'inventory'
+  | 'forge'
+  | 'pets'
+  | 'events'
+  | 'shop'
+  | 'abyss'
+  | 'friends'
+  | 'guilds'
+  | 'marketplace'
+  | 'ranking';
 
 interface ModuleOverviewViewProps {
   section: FoundationSection;
@@ -12,6 +28,26 @@ const SECTION_META: Record<
   FoundationSection,
   { collection: string; entities: readonly string[] }
 > = {
+  dungeons: {
+    collection: 'dungeon_runs',
+    entities: ['DungeonDefinition', 'DungeonModifier', 'BossDefinition'],
+  },
+  tower: {
+    collection: 'tower_progress',
+    entities: ['TowerFloor', 'TowerMilestoneReward'],
+  },
+  boss: {
+    collection: 'world_boss_raids',
+    entities: ['WorldBossSchedule', 'BossRaidAttempt'],
+  },
+  exploration: {
+    collection: 'exploration_expeditions',
+    entities: ['ExpeditionRoute', 'ExpeditionTimer'],
+  },
+  collection: {
+    collection: 'hero_codex',
+    entities: ['CollectionEntry', 'BondMilestone'],
+  },
   inventory: {
     collection: 'inventory_items · equipped_gear',
     entities: ['InventoryItemDefinition', 'InventoryStack', 'EquipmentInstance', 'EquipmentSlot'],
@@ -20,21 +56,37 @@ const SECTION_META: Record<
     collection: 'forge_logs',
     entities: ['ForgeRecipe', 'ForgeIngredient'],
   },
+  pets: {
+    collection: 'pets',
+    entities: ['PetCompanionDefinition', 'PetAnimationController'],
+  },
+  events: {
+    collection: 'event_states',
+    entities: ['LiveEventSchedule', 'EventRewardTier'],
+  },
   shop: {
     collection: 'economy_ledger',
-    entities: ['CurrencyDefinition', 'LedgerEntry'],
+    entities: ['CurrencyDefinition', 'ShopOffer', 'LedgerEntry'],
   },
-  quests: {
-    collection: 'quest_progress · progression_state',
-    entities: ['QuestDefinition', 'QuestReward', 'ProgressionState'],
+  abyss: {
+    collection: 'abyss_rifts',
+    entities: ['AbyssLayer', 'CurseModifier'],
   },
-  dungeons: {
-    collection: 'dungeon_runs',
-    entities: ['DungeonDefinition', 'BossDefinition'],
+  friends: {
+    collection: 'social_friends',
+    entities: ['FriendRecord', 'GiftDispatch'],
   },
   guilds: {
-    collection: 'guilds · event_states · pets',
-    entities: ['GuildSummary', 'GuildMemberRecord', 'MultiplayerRoomSnapshot', 'PetCompanionDefinition', 'LiveEventSchedule'],
+    collection: 'guilds',
+    entities: ['GuildSummary', 'GuildMemberRecord', 'GuildRaidState'],
+  },
+  marketplace: {
+    collection: 'marketplace_listings',
+    entities: ['TradeListing', 'EscrowSettlement'],
+  },
+  ranking: {
+    collection: 'leaderboards',
+    entities: ['LeaderboardEntry', 'SeasonSnapshot'],
   },
 };
 
@@ -45,17 +97,25 @@ export function ModuleOverviewView({ section, onGoToBattlefield }: ModuleOvervie
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="pixel-panel p-6 sm:p-8 space-y-5">
-        <div className="text-xs text-[#f472b6] font-medium">
-          {dict.modules.scheduledBadge}
+      <div className="pixel-frame-ornate p-6 sm:p-8 space-y-5">
+        <div className="inline-flex items-center gap-2 text-xs text-[#f5c451]">
+          <Clock className="w-4 h-4 shrink-0" />
+          <span className="font-medium tracking-wide" style={{ fontFamily: 'var(--font-pixel)' }}>
+            {dict.modules.scheduledBadge}
+          </span>
         </div>
 
-        <h2
-          className="text-xl sm:text-2xl tracking-wide text-[#f1ecf9]"
-          style={{ fontFamily: 'var(--font-pixel)' }}
-        >
-          {copy.heading}
-        </h2>
+        <div>
+          <h2
+            className="text-xl sm:text-2xl tracking-wide text-[#f1ecf9]"
+            style={{ fontFamily: 'var(--font-pixel)' }}
+          >
+            {copy.heading}
+          </h2>
+          <p className="mt-1 text-xs text-[#82739d]">
+            {dict.modules.notImplementedLabel}
+          </p>
+        </div>
 
         <p className="text-sm leading-relaxed text-[#b9add0]">
           {copy.description}
@@ -81,7 +141,7 @@ export function ModuleOverviewView({ section, onGoToBattlefield }: ModuleOvervie
               soundFX.playUiClick();
               onGoToBattlefield();
             }}
-            className="pixel-btn-secondary px-5 py-2.5 text-xs whitespace-nowrap shrink-0 cursor-pointer"
+            className="pixel-btn-primary px-5 py-2.5 text-xs whitespace-nowrap shrink-0 cursor-pointer"
             style={{ fontFamily: 'var(--font-pixel)' }}
           >
             {dict.modules.returnToBattlefield}

@@ -21,6 +21,64 @@ export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [
       };
     },
   },
+  {
+    id: createStableId('mig', '0002_stage_08_cloud_save_envelope'),
+    fromVersion: 1,
+    toVersion: 2,
+    description: 'Upgrade save envelope to v2 with revision tracking, formation, region progress, and vault placeholders.',
+    migrate(snapshot) {
+      const existingFormation = Array.isArray(snapshot.formation) ? snapshot.formation : [
+        'hero_lyra_crimson',
+        'hero_kael_shadow',
+        'hero_soren_gale',
+        'hero_mira_thorn',
+        'hero_vael_astral',
+      ];
+      return {
+        ...snapshot,
+        revision: typeof snapshot.revision === 'number' && snapshot.revision >= 0 ? snapshot.revision : 0,
+        activeBiome: typeof snapshot.activeBiome === 'string' ? snapshot.activeBiome : 'ruined_village',
+        formation: existingFormation,
+        regionProgress:
+          snapshot.regionProgress && typeof snapshot.regionProgress === 'object'
+            ? snapshot.regionProgress
+            : {
+                ruined_village: { unlocked: true, highestStage: 1, highestWave: 1 },
+              },
+        currencies:
+          snapshot.currencies && typeof snapshot.currencies === 'object'
+            ? snapshot.currencies
+            : { gold: 0, gems: 0, obsidianShards: 0, roseEssence: 0, voidDust: 0 },
+        heroCollection: Array.isArray(snapshot.heroCollection) ? snapshot.heroCollection : existingFormation,
+        heroLevels:
+          snapshot.heroLevels && typeof snapshot.heroLevels === 'object' ? snapshot.heroLevels : {},
+        equipment:
+          snapshot.equipment && typeof snapshot.equipment === 'object' ? snapshot.equipment : {},
+        forge:
+          snapshot.forge && typeof snapshot.forge === 'object'
+            ? snapshot.forge
+            : { level: 1, totalCrafts: 0, unlockedRecipes: [] },
+        quests:
+          snapshot.quests && typeof snapshot.quests === 'object' ? snapshot.quests : {},
+        achievements: Array.isArray(snapshot.achievements) ? snapshot.achievements : [],
+        dungeons:
+          snapshot.dungeons && typeof snapshot.dungeons === 'object'
+            ? snapshot.dungeons
+            : { highestFloor: 0, clearedIds: [] },
+        pets:
+          snapshot.pets && typeof snapshot.pets === 'object'
+            ? snapshot.pets
+            : { ownedIds: [], activePetId: null },
+        events:
+          snapshot.events && typeof snapshot.events === 'object'
+            ? snapshot.events
+            : { participatedIds: [], claimedMilestoneIds: [] },
+        guild:
+          snapshot.guild && typeof snapshot.guild === 'object' ? snapshot.guild : null,
+        claimedRewardIds: Array.isArray(snapshot.claimedRewardIds) ? snapshot.claimedRewardIds : [],
+      };
+    },
+  },
 ];
 
 export function runPendingMigrations(

@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { createPhaserConfig } from './engineConfig';
-import { gameEventBus } from './GameEventBus';
+import { gameEventBus, type ActivePetPayload } from './GameEventBus';
 import type { BiomeKey } from '../battlefield/types';
+import type { EncounterConfig, HeroCombatBonus } from '../combat/types';
 import type { BattleSpeed, FxIntensity } from '../../shared/types';
 
 export class GameEngine {
@@ -19,6 +20,10 @@ export class GameEngine {
 
   public setBiome(biome: BiomeKey): void {
     gameEventBus.emit('cmd:setBiome', biome);
+  }
+
+  public launchEncounter(config: EncounterConfig | null): void {
+    gameEventBus.emit('cmd:launchEncounter', config);
   }
 
   public setPaused(paused: boolean): void {
@@ -43,6 +48,14 @@ export class GameEngine {
 
   public reloadCharacter(characterId: string, customImageUrl?: string): void {
     gameEventBus.emit('cmd:reloadCharacter', { characterId, customImageUrl });
+  }
+
+  public applyHeroEquipmentBonuses(bonuses: Record<string, HeroCombatBonus>): void {
+    gameEventBus.emit('cmd:applyEquipmentBonuses', bonuses);
+  }
+
+  public setActivePet(pet: ActivePetPayload | null): void {
+    gameEventBus.emit('cmd:setActivePet', pet);
   }
 
   public destroy(): void {

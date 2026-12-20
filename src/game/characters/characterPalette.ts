@@ -21,4 +21,9 @@ export const GOTHIC_PALETTE: Readonly<Record<string, string>> = {
   n: '#475569', // weathered bone/iron
   o: '#cbd5e1', // pale bone
   q: '#1e1b2e', // shadow cloak
+  y: '#14532d', // deep forest moss
+  j: '#166534', // forest pine
+  a: '#4ade80', // luminous spore emerald
+  i: '#f97316', // forge/abyssal ember
+  z: '#0d9488', // abyssal teal
 };

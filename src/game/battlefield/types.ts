@@ -5,11 +5,15 @@ export type BiomeKey =
   | 'dark_castle'
   | 'cursed_forest'
   | 'ancient_ruins'
-  | 'magical_dungeon';
+  | 'magical_dungeon'
+  | 'forgotten_forest'
+  | 'cursed_kingdom'
+  | 'abyssal_fortress';
 
 export interface BiomeDefinition {
   readonly id: BiomeId;
   readonly key: BiomeKey;
+  readonly artStyle?: 'village' | 'forest' | 'kingdom' | 'fortress';
   readonly skyTop: string;
   readonly skyMid: string;
   readonly skyHorizon: string;

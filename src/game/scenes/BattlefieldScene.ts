@@ -2,59 +2,48 @@ import Phaser from 'phaser';
 import { BATTLEFIELD_LOGICAL_HEIGHT, BATTLEFIELD_LOGICAL_WIDTH } from '../../shared/constants';
 import { BattlefieldController } from '../battlefield/BattlefieldController';
 import type { BiomeDefinition, BiomeKey } from '../battlefield/types';
-import { COMBAT_CONSTANTS, WAVE_DEFINITIONS, type WaveSpawnEntry } from '../combat/combatConstants';
-import { STARTER_HERO_REGISTRY } from '../../modules/heroes';
-import { getMonsterById } from '../monsters';
-import { BOSS_REGISTRY } from '../bosses';
+import {
+  CombatEngine,
+  getElementColorHex,
+  type CombatEvent,
+  type CombatState,
+  type CombatUnit,
+  type StatusEffectType,
+} from '../combat';
 import {
   characterAnimationRegistry,
   getCharacterTextureKey,
+  type AnimationStateKey,
 } from '../registry';
 import {
   BossAnimationController,
+  CharacterAnimationController,
   HeroAnimationController,
   MonsterAnimationController,
+  PetAnimationController,
 } from '../controllers';
 import { VfxManager } from '../vfx/VfxManager';
 import { soundFX } from '../audio/SoundFX';
-import { gameEventBus } from '../engine/GameEventBus';
+import { gameEventBus, type ActivePetPayload } from '../engine/GameEventBus';
 import type { FxIntensity } from '../../shared/types';
 
-interface HeroActor {
-  readonly id: string;
-  readonly sprite: Phaser.GameObjects.Sprite;
-  readonly shadow: Phaser.GameObjects.Ellipse;
-  readonly animController: HeroAnimationController;
-  readonly homeX: number;
-  readonly homeY: number;
-  readonly attackStyle: 'melee' | 'ranged';
-  readonly attackPower: number;
-  readonly accentHex: number;
-  readonly textHex: string;
-  busy: boolean;
-}
-
-interface EnemyActor {
-  readonly instanceId: number;
+interface UnitView {
+  readonly unitId: string;
   readonly characterId: string;
-  readonly name: string;
+  readonly isAlly: boolean;
   readonly isBoss: boolean;
-  readonly isRanged: boolean;
+  readonly isElite: boolean;
   readonly sprite: Phaser.GameObjects.Sprite;
   readonly shadow: Phaser.GameObjects.Ellipse;
-  readonly animController: MonsterAnimationController | BossAnimationController;
   readonly hpBg: Phaser.GameObjects.Rectangle;
   readonly hpFill: Phaser.GameObjects.Rectangle;
-  readonly targetX: number;
-  readonly baseY: number;
-  readonly walkSpeed: number;
-  readonly attackPower: number;
-  readonly hoverAmplitude: number;
+  readonly shieldFill: Phaser.GameObjects.Rectangle;
+  readonly eliteBadge?: Phaser.GameObjects.Rectangle;
+  readonly statusDots: Phaser.GameObjects.Rectangle[];
+  readonly animController: CharacterAnimationController;
+  readonly barWidth: number;
+  readonly barYOffset: number;
   readonly phase: number;
-  hp: number;
-  readonly maxHp: number;
-  state: 'walking' | 'fighting' | 'dying' | 'dead';
-  attackTimer: number;
 }
 
 interface AmbientMote {
@@ -64,16 +53,33 @@ interface AmbientMote {
   phase: number;
 }
 
-const HERO_TEXT_HEX_BY_ID: Record<string, string> = {
-  hero_lyra_crimson: '#fbcfe8',
-  hero_kael_shadow: '#ddd6fe',
-  hero_soren_gale: '#bae6fd',
-  hero_mira_thorn: '#f5d0fe',
-  hero_vael_astral: '#a5f3fc',
+const STATE_TO_ANIM: Record<CombatState, AnimationStateKey> = {
+  Idle: 'idle',
+  Moving: 'walk',
+  Attacking: 'attack',
+  Casting: 'skill',
+  TakingDamage: 'hurt',
+  Dead: 'death',
+  Victory: 'victory',
 };
 
+const STATUS_DOT_COLOR: Record<StatusEffectType, number> = {
+  burn: 0xf97316,
+  bleed: 0xe11d6b,
+  chill: 0x38bdf8,
+  curse: 0x9b5de5,
+  atk_up: 0xf5c451,
+  def_up: 0xa5f3fc,
+};
+
+/**
+ * Pure Phaser renderer connected to the headless CombatEngine.
+ * Zero combat math happens in this file — every animation, projectile,
+ * damage number, heal, shield bar, and status indicator reacts to real CombatEvents.
+ */
 export class BattlefieldScene extends Phaser.Scene {
   private readonly controller = new BattlefieldController();
+  private combatEngine!: CombatEngine;
   private vfx!: VfxManager;
 
   private skyImage!: Phaser.GameObjects.Image;
@@ -83,26 +89,21 @@ export class BattlefieldScene extends Phaser.Scene {
   private groundLayer!: Phaser.GameObjects.TileSprite;
   private fogLayer!: Phaser.GameObjects.TileSprite;
 
-  private torches: Phaser.GameObjects.Sprite[] = [];
   private torchHalos: Phaser.GameObjects.Arc[] = [];
   private ambientMotes: AmbientMote[] = [];
-
-  private heroes: HeroActor[] = [];
-  private enemies: EnemyActor[] = [];
-
-  private stageNumber = 1;
-  private waveIndex = 0;
-  private defeatedInWave = 0;
-  private totalInWave = 0;
-  private waveTransition = false;
-  private waveDelayMs = 0;
-  private pendingSpawns: { entry: WaveSpawnEntry; remainingMs: number }[] = [];
-  private enemyInstanceSeq = 1;
+  private unitViews = new Map<string, UnitView>();
+  private petView: {
+    petId: string;
+    baseX: number;
+    baseY: number;
+    sprite: Phaser.GameObjects.Sprite;
+    shadow: Phaser.GameObjects.Ellipse;
+    animController: PetAnimationController;
+  } | null = null;
+  private activePetPayload: ActivePetPayload | null = null;
 
   private elapsedTime = 0;
-  private heroActionTimerMs = 600;
-  private heroTurnIdx = 0;
-
+  private hudEmitTimerMs = 0;
   private fxIntensity: FxIntensity = 'normal';
   private reducedMotion = false;
   private unsubscribers: (() => void)[] = [];
@@ -113,26 +114,26 @@ export class BattlefieldScene extends Phaser.Scene {
 
   public create(): void {
     this.vfx = new VfxManager(this);
-    this.torches = [];
     this.torchHalos = [];
     this.ambientMotes = [];
-    this.heroes = [];
-    this.enemies = [];
-    this.pendingSpawns = [];
-    this.stageNumber = 1;
-    this.waveIndex = 0;
-    this.waveTransition = false;
-    this.waveDelayMs = 0;
+    this.unitViews.clear();
 
     const biome = this.controller.getBiome();
-
     this.buildEnvironment(biome);
     this.buildTorches(biome);
-    this.buildHeroes();
     this.buildAmbientMotes(biome);
-    this.bindEvents();
 
-    this.startWave(0);
+    // Boot real headless CombatEngine and attach rendering listener
+    this.combatEngine = new CombatEngine();
+    this.unsubscribers.push(this.combatEngine.onEvent((ev) => this.handleCombatEvent(ev)));
+
+    // Create sprites for all initial heroes and already-spawned enemies
+    for (const unit of this.combatEngine.getAllUnits()) {
+      this.createUnitView(unit);
+    }
+
+    this.bindEvents();
+    this.emitHudSnapshot();
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanup, this);
     this.events.once(Phaser.Scenes.Events.DESTROY, this.cleanup, this);
@@ -183,7 +184,6 @@ export class BattlefieldScene extends Phaser.Scene {
         torch.play('anim_torch_burn');
       }
       this.torchHalos.push(halo);
-      this.torches.push(torch);
     }
   }
 
@@ -202,37 +202,6 @@ export class BattlefieldScene extends Phaser.Scene {
     }
     this.rebuildAmbientMotes(biome);
     gameEventBus.emit('scene:ready', { biome: biome.key });
-  }
-
-  private buildHeroes(): void {
-    STARTER_HERO_REGISTRY.slice(0, 5).forEach((heroDef, idx) => {
-      const slot = COMBAT_CONSTANTS.heroSlotOffsets[idx];
-      const texKey = getCharacterTextureKey(heroDef.id);
-      const shadow = this.add
-        .ellipse(slot.x, slot.y + 3, 28, 7, 0x05020a, 0.65)
-        .setDepth(10 + idx * 0.1);
-
-      const sprite = this.add
-        .sprite(slot.x, slot.y, texKey)
-        .setDepth(12 + (slot.y - 220) * 0.1);
-
-      const animController = new HeroAnimationController(heroDef.id, sprite);
-      animController.playIdle();
-
-      this.heroes.push({
-        id: heroDef.id,
-        sprite,
-        shadow,
-        animController,
-        homeX: slot.x,
-        homeY: slot.y,
-        attackStyle: heroDef.attackStyle,
-        attackPower: heroDef.baseStats.attack,
-        accentHex: Phaser.Display.Color.HexStringToColor(heroDef.accentHex).color,
-        textHex: HERO_TEXT_HEX_BY_ID[heroDef.id] ?? '#fbcfe8',
-        busy: false,
-      });
-    });
   }
 
   private buildAmbientMotes(biome: BiomeDefinition): void {
@@ -276,6 +245,359 @@ export class BattlefieldScene extends Phaser.Scene {
     this.buildAmbientMotes(biome);
   }
 
+  private createUnitView(unit: CombatUnit): UnitView {
+    const existing = this.unitViews.get(unit.id);
+    if (existing) this.destroyUnitView(unit.id);
+
+    const texKey = getCharacterTextureKey(unit.characterId);
+    const isAlly = unit.team === 'ally';
+
+    const shadowW = unit.isBoss ? 54 : unit.isElite ? 34 : 28;
+    const shadow = this.add
+      .ellipse(unit.positionX, unit.positionY + 3, shadowW, unit.isBoss ? 10 : 7, 0x05020a, 0.7)
+      .setDepth(10 + (unit.positionY - 220) * 0.05);
+
+    const sprite = this.add
+      .sprite(unit.positionX, unit.positionY, texKey)
+      .setFlipX(!isAlly)
+      .setDepth(12 + (unit.positionY - 220) * 0.1);
+
+    let animController: CharacterAnimationController;
+    if (isAlly) {
+      animController = new HeroAnimationController(unit.characterId, sprite);
+    } else if (unit.isBoss) {
+      animController = new BossAnimationController(unit.characterId, sprite);
+    } else {
+      animController = new MonsterAnimationController(unit.characterId, sprite);
+    }
+
+    if (unit.isElite) {
+      sprite.setScale(sprite.scaleX * 1.14);
+    }
+
+    const barWidth = unit.isBoss ? 52 : unit.isElite ? 36 : 28;
+    const barYOffset = unit.isBoss ? 86 : unit.isElite ? 60 : isAlly ? 56 : 48;
+
+    const hpBg = this.add
+      .rectangle(unit.positionX, unit.positionY - barYOffset, barWidth, 4, 0x090612, 0.9)
+      .setDepth(21);
+    const hpFill = this.add
+      .rectangle(
+        unit.positionX - (barWidth - 2) / 2,
+        unit.positionY - barYOffset,
+        barWidth - 2,
+        2,
+        isAlly ? 0x38bdf8 : unit.isBoss ? 0xe11d6b : unit.isElite ? 0xf5c451 : 0xf472b6,
+        1,
+      )
+      .setOrigin(0, 0.5)
+      .setDepth(22);
+
+    const shieldFill = this.add
+      .rectangle(
+        unit.positionX - (barWidth - 2) / 2,
+        unit.positionY - barYOffset - 2,
+        0,
+        2,
+        0xa5f3fc,
+        0.95,
+      )
+      .setOrigin(0, 0.5)
+      .setDepth(23);
+
+    const eliteBadge = unit.isElite
+      ? this.add
+          .rectangle(unit.positionX, unit.positionY - barYOffset - 6, 5, 5, 0xf5c451, 1)
+          .setRotation(Math.PI / 4)
+          .setDepth(23)
+      : undefined;
+
+    const view: UnitView = {
+      unitId: unit.id,
+      characterId: unit.characterId,
+      isAlly,
+      isBoss: unit.isBoss,
+      isElite: unit.isElite,
+      sprite,
+      shadow,
+      hpBg,
+      hpFill,
+      shieldFill,
+      eliteBadge,
+      statusDots: [],
+      animController,
+      barWidth,
+      barYOffset,
+      phase: Math.random() * Math.PI * 2,
+    };
+
+    this.unitViews.set(unit.id, view);
+    animController.play(STATE_TO_ANIM[unit.state], { ignoreIfPlaying: true });
+    return view;
+  }
+
+  private destroyUnitView(unitId: string): void {
+    const view = this.unitViews.get(unitId);
+    if (!view) return;
+    view.sprite.destroy();
+    view.shadow.destroy();
+    view.hpBg.destroy();
+    view.hpFill.destroy();
+    view.shieldFill.destroy();
+    view.eliteBadge?.destroy();
+    view.statusDots.forEach((d) => d.destroy());
+    this.unitViews.delete(unitId);
+  }
+
+  private clearEnemyViews(): void {
+    for (const [id, view] of this.unitViews.entries()) {
+      if (!view.isAlly) {
+        this.destroyUnitView(id);
+      }
+    }
+  }
+
+  private handleCombatEvent(ev: CombatEvent): void {
+    switch (ev.type) {
+      case 'wave_started': {
+        this.clearEnemyViews();
+        this.emitHudSnapshot();
+        break;
+      }
+      case 'unit_spawned': {
+        this.createUnitView(ev.unit);
+        this.emitHudSnapshot();
+        break;
+      }
+      case 'state_changed': {
+        const view = this.unitViews.get(ev.unitId);
+        if (view && view.sprite.active) {
+          view.animController.play(STATE_TO_ANIM[ev.next], {
+            ignoreIfPlaying: ev.next === 'Idle' || ev.next === 'Moving' || ev.next === 'Victory',
+          });
+        }
+        break;
+      }
+      case 'attack': {
+        const attacker = this.unitViews.get(ev.attackerId);
+        const target = this.unitViews.get(ev.targetId);
+        if (!attacker || !target) break;
+        const colorHex = Phaser.Display.Color.HexStringToColor(ev.accentHex).color;
+
+        if (ev.style === 'ranged') {
+          const sx = attacker.sprite.x + (attacker.isAlly ? 14 : -14);
+          const sy = attacker.sprite.y - 24;
+          const orb = this.add.circle(sx, sy, 4, colorHex, 1).setDepth(24);
+          const core = this.add.circle(sx, sy, 2, 0xffffff, 1).setDepth(25);
+          this.tweens.add({
+            targets: [orb, core],
+            x: target.sprite.x,
+            y: target.sprite.y - 20,
+            duration: 210,
+            ease: 'Quad.easeIn',
+            onComplete: () => {
+              orb.destroy();
+              core.destroy();
+            },
+          });
+        } else {
+          const dir = attacker.isAlly ? 1 : -1;
+          this.tweens.add({
+            targets: [attacker.sprite, attacker.shadow],
+            x: attacker.sprite.x + dir * 24,
+            duration: 110,
+            yoyo: true,
+            ease: 'Quad.easeOut',
+          });
+          this.vfx.spawnSlashArc(target.sprite.x - dir * 6, target.sprite.y - 20, colorHex);
+        }
+        break;
+      }
+      case 'skill_cast': {
+        const caster = this.unitViews.get(ev.casterId);
+        const colorHex = Phaser.Display.Color.HexStringToColor(ev.accentHex).color;
+        if (caster) {
+          this.vfx.spawnAuraRing(caster.sprite.x, caster.sprite.y - 18, colorHex, 18);
+          this.vfx.spawnFloatingText(
+            caster.sprite.x,
+            caster.sprite.y - caster.barYOffset - 12,
+            ev.skill.name,
+            ev.accentHex,
+          );
+          if (caster.isAlly && this.petView && this.petView.sprite.active) {
+            this.petView.animController.playAssist();
+          }
+        }
+        for (const tid of ev.targetIds) {
+          const tView = this.unitViews.get(tid);
+          if (!tView) continue;
+          this.vfx.spawnAuraRing(tView.sprite.x, tView.sprite.y - 18, colorHex, 16);
+        }
+        break;
+      }
+      case 'damage': {
+        const target = this.unitViews.get(ev.targetId);
+        if (!target || !target.sprite.active) break;
+
+        const elemHexStr = getElementColorHex(ev.element);
+        const elemHex = Phaser.Display.Color.HexStringToColor(elemHexStr).color;
+        const { finalDamage, isCrit, shieldAbsorbed, hpLost, evaded } = ev.result;
+
+        if (evaded) {
+          this.vfx.spawnFloatingText(
+            target.sprite.x + (Math.random() * 10 - 5),
+            target.sprite.y - target.barYOffset - 4,
+            'MISS',
+            '#b9add0',
+            false,
+          );
+          break;
+        }
+
+        if (!ev.isDoT) {
+          soundFX.playHit(ev.element === 'astral' || ev.element === 'arcane' ? 'astral' : 'slash');
+          target.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+          this.time.delayedCall(90, () => {
+            if (target.sprite.active) {
+              target.sprite.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+            }
+          });
+          if (!this.reducedMotion && isCrit) {
+            this.cameras.main.shake(75, 0.004);
+          }
+        }
+
+        this.vfx.spawnImpactBurst({
+          x: target.sprite.x,
+          y: target.sprite.y - (target.isBoss ? 28 : 18),
+          colorHex: elemHex,
+          count: ev.isDoT ? 4 : isCrit ? 14 : 7,
+          speed: isCrit ? 24 : 16,
+        });
+
+        const textColor =
+          hpLost === 0 && shieldAbsorbed > 0
+            ? '#a5f3fc'
+            : isCrit
+              ? '#f5c451'
+              : ev.isDoT
+                ? '#fb923c'
+                : elemHexStr;
+        const label = isCrit ? `${finalDamage}!` : `${finalDamage}`;
+        this.vfx.spawnFloatingText(
+          target.sprite.x + (Math.random() * 14 - 7),
+          target.sprite.y - target.barYOffset - 4,
+          label,
+          textColor,
+          isCrit,
+        );
+        break;
+      }
+      case 'heal': {
+        const target = this.unitViews.get(ev.targetId);
+        if (!target || !target.sprite.active) break;
+        this.vfx.spawnAuraRing(target.sprite.x, target.sprite.y - 16, 0x34d399, 14);
+        this.vfx.spawnFloatingText(
+          target.sprite.x,
+          target.sprite.y - target.barYOffset - 10,
+          `+${ev.amount}`,
+          '#6ee7b7',
+          ev.isCrit,
+        );
+        break;
+      }
+      case 'shield_applied': {
+        const target = this.unitViews.get(ev.targetId);
+        if (!target || !target.sprite.active) break;
+        this.vfx.spawnAuraRing(target.sprite.x, target.sprite.y - 16, 0xa5f3fc, 15);
+        this.vfx.spawnFloatingText(
+          target.sprite.x,
+          target.sprite.y - target.barYOffset - 10,
+          `+${ev.amount} SHD`,
+          '#a5f3fc',
+        );
+        break;
+      }
+      case 'unit_died': {
+        const view = this.unitViews.get(ev.unitId);
+        if (!view) break;
+        view.hpBg.setVisible(false);
+        view.hpFill.setVisible(false);
+        view.shieldFill.setVisible(false);
+        view.eliteBadge?.setVisible(false);
+        view.statusDots.forEach((d) => d.setVisible(false));
+
+        this.vfx.spawnImpactBurst({
+          x: view.sprite.x,
+          y: view.sprite.y - (view.isBoss ? 28 : 16),
+          colorHex: view.isBoss ? 0xe11d6b : 0xc084fc,
+          count: view.isBoss ? 28 : 14,
+          speed: view.isBoss ? 38 : 22,
+        });
+
+        if (!view.isAlly) {
+          const snap = this.combatEngine.getHudSnapshot();
+          gameEventBus.emit('battle:reward', {
+            kind: 'kill',
+            stage: snap.stage,
+            wave: snap.wave,
+            isElite: view.isElite,
+            isBoss: view.isBoss,
+            enemyCharacterId: view.characterId,
+          });
+          this.tweens.add({
+            targets: [view.sprite, view.shadow],
+            alpha: 0,
+            duration: 420,
+            ease: 'Quad.easeOut',
+            onComplete: () => this.destroyUnitView(ev.unitId),
+          });
+        }
+        this.emitHudSnapshot();
+        break;
+      }
+      case 'wave_cleared': {
+        gameEventBus.emit('battle:reward', {
+          kind: 'wave_clear',
+          stage: ev.stage,
+          wave: ev.wave,
+        });
+        this.emitHudSnapshot();
+        break;
+      }
+      case 'stage_cleared': {
+        gameEventBus.emit('battle:reward', {
+          kind: 'stage_clear',
+          stage: ev.stage,
+          wave: 3,
+        });
+        this.emitHudSnapshot();
+        break;
+      }
+      case 'defeat_reset': {
+        this.emitHudSnapshot();
+        break;
+      }
+      case 'encounter_completed': {
+        gameEventBus.emit('battle:encounterResult', {
+          victory: ev.victory,
+          mode: ev.mode,
+          regionId: ev.regionId,
+          dungeonId: ev.dungeonId,
+          difficulty: ev.difficulty,
+          towerFloor: ev.towerFloor,
+          stage: ev.stage,
+          elapsedSec: ev.elapsedSec,
+          bossId: ev.bossId,
+          bossDefeated: ev.bossDefeated,
+          stats: ev.stats,
+        });
+        this.emitHudSnapshot();
+        break;
+      }
+    }
+  }
+
   private async hotSwapCharacter(characterId: string, customImageUrl?: string): Promise<void> {
     const cfg = customImageUrl
       ? characterAnimationRegistry.get(characterId)
@@ -296,183 +618,129 @@ export class BattlefieldScene extends Phaser.Scene {
     const texKey = characterAnimationRegistry.registerTextureInPhaser(this.textures, cfg, img, src);
     characterAnimationRegistry.registerAnimationsInPhaser(this.anims, this.textures, characterId, true);
 
-    // Refresh any live actors matching this permanent ID
-    for (const hero of this.heroes) {
-      if (hero.id === characterId && hero.sprite.active) {
-        hero.sprite.setTexture(texKey);
-        hero.animController.applyConfigTransform();
-        hero.animController.playIdle();
+    for (const view of this.unitViews.values()) {
+      if (view.characterId === characterId && view.sprite.active) {
+        view.sprite.setTexture(texKey);
+        view.animController.applyConfigTransform();
+        if (view.isElite) view.sprite.setScale(view.sprite.scaleX * 1.14);
+        const unit = this.combatEngine.getUnitById(view.unitId);
+        if (unit) view.animController.play(STATE_TO_ANIM[unit.state]);
       }
     }
-    for (const enemy of this.enemies) {
-      if (enemy.characterId === characterId && enemy.sprite.active) {
-        enemy.sprite.setTexture(texKey);
-        enemy.animController.applyConfigTransform();
-        enemy.animController.play('walk');
-      }
+
+    if (this.petView && this.petView.petId === characterId && this.petView.sprite.active) {
+      this.petView.sprite.setTexture(texKey);
+      this.petView.animController.applyConfigTransform();
+      this.petView.animController.playHover();
     }
   }
 
-  private clearEnemies(): void {
-    for (const e of this.enemies) {
-      e.sprite.destroy();
-      e.shadow.destroy();
-      e.hpBg.destroy();
-      e.hpFill.destroy();
+  private applyActivePet(payload: ActivePetPayload | null): void {
+    this.activePetPayload = payload;
+    if (this.petView) {
+      this.petView.sprite.destroy();
+      this.petView.shadow.destroy();
+      this.petView = null;
     }
-    this.enemies = [];
-    this.pendingSpawns = [];
-  }
+    if (!payload || !payload.hasBattlefieldSprite) return;
 
-  private startWave(index: number): void {
-    this.clearEnemies();
-    this.waveIndex = index % WAVE_DEFINITIONS.length;
-    const wave = WAVE_DEFINITIONS[this.waveIndex];
-    this.defeatedInWave = 0;
-    this.totalInWave = wave.spawns.length;
-    this.waveTransition = false;
-    this.waveDelayMs = 0;
+    const texKey = getCharacterTextureKey(payload.petId);
+    if (!this.textures.exists(texKey)) return;
 
-    this.pendingSpawns = wave.spawns.map((entry) => ({
-      entry,
-      remainingMs: entry.spawnDelayMs,
-    }));
+    const baseX = 52;
+    const baseY = 198;
+    const shadow = this.add.ellipse(baseX, baseY + 3, 20, 5, 0x05020a, 0.65).setDepth(10);
+    const sprite = this.add.sprite(baseX, baseY, texKey).setDepth(11.5);
+    const animController = new PetAnimationController(payload.petId, sprite);
+    animController.playHover();
 
-    this.processPendingSpawns(0);
-    this.emitHud();
-  }
-
-  private spawnWaveEntry(entry: WaveSpawnEntry): void {
-    const startX = BATTLEFIELD_LOGICAL_WIDTH + 34;
-
-    if (entry.kind === 'boss') {
-      const boss = BOSS_REGISTRY[0];
-      const texKey = getCharacterTextureKey(boss.id);
-      const shadow = this.add.ellipse(startX, entry.slotY + 3, 54, 10, 0x05020a, 0.72).setDepth(11);
-      const sprite = this.add.sprite(startX, entry.slotY, texKey).setFlipX(true).setDepth(15);
-      const animController = new BossAnimationController(boss.id, sprite);
-      animController.playMarch();
-
-      const hpBg = this.add.rectangle(startX, entry.slotY - 78, 48, 5, 0x090612, 0.9).setDepth(21);
-      const hpFill = this.add
-        .rectangle(startX - 23, entry.slotY - 78, 46, 3, 0xe11d6b, 1)
-        .setOrigin(0, 0.5)
-        .setDepth(22);
-
-      this.enemies.push({
-        instanceId: this.enemyInstanceSeq++,
-        characterId: boss.id,
-        name: boss.name,
-        isBoss: true,
-        isRanged: false,
-        sprite,
-        shadow,
-        animController,
-        hpBg,
-        hpFill,
-        targetX: entry.slotOffsetX,
-        baseY: entry.slotY,
-        walkSpeed: boss.walkSpeed,
-        attackPower: boss.attack,
-        hoverAmplitude: 1,
-        phase: Math.random() * Math.PI * 2,
-        hp: boss.maxHp,
-        maxHp: boss.maxHp,
-        state: 'walking',
-        attackTimer: 1600,
-      });
-      this.emitHud();
-      return;
-    }
-
-    const mon = getMonsterById(entry.entityId);
-    if (!mon) return;
-
-    const texKey = getCharacterTextureKey(mon.id);
-    const shadow = this.add.ellipse(startX, entry.slotY + 3, 28, 7, 0x05020a, 0.65).setDepth(10);
-    const sprite = this.add
-      .sprite(startX, entry.slotY, texKey)
-      .setFlipX(true)
-      .setDepth(12 + (entry.slotY - 220) * 0.1);
-    const animController = new MonsterAnimationController(mon.id, sprite);
-    animController.playMarch();
-
-    const hpBarWidth = 28;
-    const hpBg = this.add
-      .rectangle(startX, entry.slotY - 46, hpBarWidth, 4, 0x090612, 0.85)
-      .setDepth(21);
-    const hpFill = this.add
-      .rectangle(startX - (hpBarWidth - 2) / 2, entry.slotY - 46, hpBarWidth - 2, 2, 0xf472b6, 1)
-      .setOrigin(0, 0.5)
-      .setDepth(22);
-
-    this.enemies.push({
-      instanceId: this.enemyInstanceSeq++,
-      characterId: mon.id,
-      name: mon.name,
-      isBoss: false,
-      isRanged: Boolean(mon.isRanged),
+    this.petView = {
+      petId: payload.petId,
+      baseX,
+      baseY,
       sprite,
       shadow,
       animController,
-      hpBg,
-      hpFill,
-      targetX: entry.slotOffsetX,
-      baseY: entry.slotY,
-      walkSpeed: mon.walkSpeed,
-      attackPower: mon.attack,
-      hoverAmplitude: mon.hoverAmplitude,
-      phase: Math.random() * Math.PI * 2,
-      hp: mon.maxHp,
-      maxHp: mon.maxHp,
-      state: 'walking',
-      attackTimer: 1400 + Math.random() * 800,
-    });
+    };
   }
 
-  private processPendingSpawns(scaledDeltaMs: number): void {
-    const remaining: typeof this.pendingSpawns = [];
-    for (const item of this.pendingSpawns) {
-      item.remainingMs -= scaledDeltaMs;
-      if (item.remainingMs <= 0) {
-        this.spawnWaveEntry(item.entry);
-      } else {
-        remaining.push(item);
+  private syncUnitViews(dt: number): void {
+    for (const unit of this.combatEngine.getAllUnits()) {
+      const view = this.unitViews.get(unit.id);
+      if (!view || !view.sprite.active || unit.state === 'Dead') continue;
+
+      // Sync world position driven by CombatEngine
+      if (!view.isAlly) {
+        view.sprite.x = unit.positionX;
+        view.shadow.x = unit.positionX;
       }
+      const hoverY =
+        unit.hoverAmplitude > 0
+          ? Math.sin(this.elapsedTime * 3.4 + view.phase) * unit.hoverAmplitude
+          : 0;
+      view.sprite.y = Math.round(unit.positionY + hoverY);
+
+      // Sync HP + Shield bars
+      const innerW = view.barWidth - 2;
+      const barY = view.sprite.y - view.barYOffset;
+      view.hpBg.setPosition(view.sprite.x, barY);
+      view.hpFill.setPosition(view.sprite.x - innerW / 2, barY);
+      view.hpFill.width = Math.max(0, innerW * (unit.hp / unit.maxHp));
+
+      const shieldRatio = Math.min(1, unit.shield / unit.maxHp);
+      view.shieldFill.setPosition(view.sprite.x - innerW / 2, barY - 3);
+      view.shieldFill.width = unit.shield > 0 ? Math.max(2, innerW * shieldRatio) : 0;
+
+      if (view.eliteBadge) {
+        view.eliteBadge.setPosition(view.sprite.x, barY - 8);
+      }
+
+      // Sync crisp status effect dots above HP bar
+      view.statusDots.forEach((d) => d.destroy());
+      view.statusDots.length = 0;
+      const shown = unit.statuses.slice(0, 4);
+      const startX = view.sprite.x - ((shown.length - 1) * 5) / 2;
+      shown.forEach((st, idx) => {
+        const dot = this.add
+          .rectangle(startX + idx * 5, barY - 7, 3, 3, STATUS_DOT_COLOR[st.type], 1)
+          .setDepth(24);
+        view.statusDots.push(dot);
+      });
+
+      // Avoid unused warning on dt
+      void dt;
     }
-    this.pendingSpawns = remaining;
   }
 
-  private emitHud(): void {
-    const activeBoss = this.enemies.find((e) => e.isBoss && e.state !== 'dead');
-    gameEventBus.emit('battle:hud', {
-      stage: this.stageNumber,
-      wave: this.waveIndex + 1,
-      totalWaves: WAVE_DEFINITIONS.length,
-      defeatedInWave: this.defeatedInWave,
-      totalInWave: this.totalInWave,
-      waveTransition: this.waveTransition,
-      boss: activeBoss
-        ? {
-            name: activeBoss.name,
-            hp: Math.max(0, Math.round(activeBoss.hp)),
-            maxHp: activeBoss.maxHp,
-          }
-        : null,
-    });
+  private emitHudSnapshot(): void {
+    gameEventBus.emit('battle:hud', this.combatEngine.getHudSnapshot());
   }
 
   private bindEvents(): void {
     this.unsubscribers.push(
       gameEventBus.on('cmd:setBiome', (biomeKey) => this.applyBiome(biomeKey)),
+      gameEventBus.on('cmd:launchEncounter', (config) => {
+        if (config?.biomeKey) {
+          this.applyBiome(config.biomeKey as BiomeKey);
+        }
+        for (const id of Array.from(this.unitViews.keys())) {
+          this.destroyUnitView(id);
+        }
+        this.controller.setPaused(false);
+        this.combatEngine.setPaused(false);
+        this.combatEngine.configureEncounter(config);
+        this.emitHudSnapshot();
+      }),
       gameEventBus.on('cmd:setPaused', (paused) => {
         this.controller.setPaused(paused);
+        this.combatEngine.setPaused(paused);
         const ts = paused ? 0 : this.controller.getSpeed();
         this.tweens.timeScale = ts;
         this.anims.globalTimeScale = ts;
       }),
       gameEventBus.on('cmd:setSpeed', (speed) => {
         this.controller.setSpeed(speed);
+        this.combatEngine.setSpeed(speed);
         if (!this.controller.isPaused()) {
           this.tweens.timeScale = speed;
           this.anims.globalTimeScale = speed;
@@ -485,32 +753,41 @@ export class BattlefieldScene extends Phaser.Scene {
         this.rebuildAmbientMotes(this.controller.getBiome());
       }),
       gameEventBus.on('cmd:nextWave', () => {
-        const nextIdx = this.waveIndex + 1;
-        if (nextIdx >= WAVE_DEFINITIONS.length) {
-          this.stageNumber += 1;
-          this.startWave(0);
-        } else {
-          this.startWave(nextIdx);
-        }
+        this.combatEngine.advanceWave();
+        this.emitHudSnapshot();
       }),
       gameEventBus.on('cmd:resetScene', () => {
-        this.stageNumber = 1;
-        this.startWave(0);
+        for (const id of Array.from(this.unitViews.keys())) {
+          this.destroyUnitView(id);
+        }
+        this.combatEngine.restartStage();
+        this.emitHudSnapshot();
       }),
       gameEventBus.on('cmd:reloadCharacter', ({ characterId, customImageUrl }) => {
         void this.hotSwapCharacter(characterId, customImageUrl);
       }),
+      gameEventBus.on('cmd:applyEquipmentBonuses', (bonuses) => {
+        this.combatEngine.applyHeroEquipmentBonuses(bonuses);
+        this.emitHudSnapshot();
+      }),
+      gameEventBus.on('cmd:setActivePet', (payload) => {
+        this.applyActivePet(payload);
+      }),
     );
+
+    if (this.activePetPayload) {
+      this.applyActivePet(this.activePetPayload);
+    }
   }
 
   public update(_time: number, delta: number): void {
     if (this.controller.isPaused()) return;
 
-    const speed = this.controller.getSpeed();
-    const scaledMs = delta * speed;
-    const dt = scaledMs / 1000;
+    const clampedDelta = Math.min(delta, 80);
+    const dt = (clampedDelta * this.controller.getSpeed()) / 1000;
     this.elapsedTime += dt;
 
+    // Parallax scrolling
     if (!this.reducedMotion) {
       this.cloudsLayer.tilePositionX += dt * 7;
       this.farLayer.tilePositionX += dt * 4;
@@ -519,6 +796,7 @@ export class BattlefieldScene extends Phaser.Scene {
       this.fogLayer.tilePositionX += dt * 22;
     }
 
+    // Flickering torches & ambient motes
     this.torchHalos.forEach((halo, idx) => {
       const flicker = 0.13 + Math.sin(this.elapsedTime * 7 + idx * 1.7) * 0.04;
       halo.setAlpha(this.reducedMotion ? 0.14 : flicker);
@@ -536,283 +814,32 @@ export class BattlefieldScene extends Phaser.Scene {
       }
     }
 
-    this.processPendingSpawns(scaledMs);
+    // Tick pure combat engine simulation
+    this.combatEngine.tick(clampedDelta);
 
-    if (this.waveTransition) {
-      this.waveDelayMs -= scaledMs;
-      if (this.waveDelayMs <= 0) {
-        const nextIdx = this.waveIndex + 1;
-        if (nextIdx >= WAVE_DEFINITIONS.length) {
-          this.stageNumber += 1;
-          this.startWave(0);
-        } else {
-          this.startWave(nextIdx);
-        }
-      }
-      return;
+    // Sync rendered sprites, bars, shields, and status dots
+    this.syncUnitViews(dt);
+
+    // Gentle hover motion for active companion pet sprite
+    if (this.petView && this.petView.sprite.active) {
+      const hoverOffset = this.reducedMotion ? 0 : Math.sin(this.elapsedTime * 3.1) * 4;
+      this.petView.sprite.y = Math.round(this.petView.baseY + hoverOffset);
     }
 
-    for (const enemy of this.enemies) {
-      if (enemy.state === 'dead' || enemy.state === 'dying') continue;
-
-      if (enemy.state === 'walking') {
-        enemy.sprite.x -= enemy.walkSpeed * dt;
-        if (enemy.sprite.x <= enemy.targetX) {
-          enemy.sprite.x = enemy.targetX;
-          enemy.state = 'fighting';
-        }
-      }
-
-      if (enemy.hoverAmplitude > 0) {
-        enemy.sprite.y = Math.round(
-          enemy.baseY + Math.sin(this.elapsedTime * 3.4 + enemy.phase) * enemy.hoverAmplitude,
-        );
-      }
-
-      const barYOffset = enemy.isBoss ? 84 : 48;
-      enemy.shadow.x = enemy.sprite.x;
-      enemy.hpBg.setPosition(enemy.sprite.x, enemy.sprite.y - barYOffset);
-      const ratio = Math.max(0, enemy.hp / enemy.maxHp);
-      const innerW = enemy.isBoss ? 46 : 26;
-      enemy.hpFill.setPosition(enemy.sprite.x - innerW / 2, enemy.sprite.y - barYOffset);
-      enemy.hpFill.width = Math.max(0, innerW * ratio);
-
-      if (enemy.state === 'fighting') {
-        enemy.attackTimer -= scaledMs;
-        if (enemy.attackTimer <= 0) {
-          this.triggerEnemyAttack(enemy);
-          enemy.attackTimer = COMBAT_CONSTANTS.enemyActionCooldownMs + Math.random() * 500;
-        }
-      }
-    }
-
-    this.heroActionTimerMs -= scaledMs;
-    if (this.heroActionTimerMs <= 0) {
-      const liveTarget = this.enemies.find(
-        (e) => (e.state === 'walking' || e.state === 'fighting') && e.sprite.x < BATTLEFIELD_LOGICAL_WIDTH - 12,
-      );
-      if (liveTarget) {
-        this.triggerHeroAttack(liveTarget);
-        this.heroActionTimerMs = COMBAT_CONSTANTS.heroActionCooldownMs;
-      } else {
-        this.heroActionTimerMs = 240;
-      }
-    }
-  }
-
-  private triggerHeroAttack(target: EnemyActor): void {
-    const hero = this.heroes[this.heroTurnIdx % this.heroes.length];
-    this.heroTurnIdx += 1;
-    if (!hero || hero.busy) return;
-
-    hero.busy = true;
-    const useSkill = Math.random() > 0.72;
-    if (useSkill) {
-      hero.animController.playSkill();
-    } else {
-      hero.animController.playAttack();
-    }
-
-    const power = useSkill ? Math.round(hero.attackPower * 1.45) : hero.attackPower;
-
-    if (hero.attackStyle === 'ranged') {
-      const orb = this.add.circle(hero.homeX + 16, hero.homeY - 26, useSkill ? 6 : 4, hero.accentHex, 1).setDepth(24);
-      const core = this.add.circle(hero.homeX + 16, hero.homeY - 26, useSkill ? 3 : 2, 0xffffff, 1).setDepth(25);
-      this.tweens.add({
-        targets: [orb, core],
-        x: target.sprite.x - 6,
-        y: target.sprite.y - 20,
-        duration: 280,
-        ease: 'Quad.easeIn',
-        onComplete: () => {
-          orb.destroy();
-          core.destroy();
-          this.damageEnemy(target, power, hero.accentHex, hero.textHex, 'astral');
-          hero.busy = false;
-        },
-      });
-    } else {
-      const lungeX = Math.max(hero.homeX + 26, Math.min(target.sprite.x - 30, 290));
-      this.tweens.add({
-        targets: [hero.sprite, hero.shadow],
-        x: lungeX,
-        duration: 145,
-        ease: 'Quad.easeOut',
-        onComplete: () => {
-          this.vfx.spawnSlashArc(target.sprite.x - 6, target.sprite.y - 20, hero.accentHex);
-          this.damageEnemy(target, power, hero.accentHex, hero.textHex, 'slash');
-          this.tweens.add({
-            targets: [hero.sprite, hero.shadow],
-            x: hero.homeX,
-            duration: 190,
-            ease: 'Quad.easeInOut',
-            onComplete: () => {
-              hero.busy = false;
-            },
-          });
-        },
-      });
-    }
-  }
-
-  private triggerEnemyAttack(enemy: EnemyActor): void {
-    const frontline = this.heroes[Math.floor(Math.random() * 2)];
-    if (!frontline || enemy.state !== 'fighting') return;
-
-    enemy.animController.playAttack();
-
-    if (enemy.isRanged) {
-      const bolt = this.add.circle(enemy.sprite.x - 10, enemy.sprite.y - 20, 3, 0x38bdf8, 1).setDepth(24);
-      this.tweens.add({
-        targets: bolt,
-        x: frontline.homeX + 6,
-        y: frontline.homeY - 22,
-        duration: 300,
-        ease: 'Quad.easeIn',
-        onComplete: () => {
-          bolt.destroy();
-          this.playHeroHitReaction(frontline, enemy.attackPower);
-        },
-      });
-    } else {
-      const originX = enemy.sprite.x;
-      this.tweens.add({
-        targets: [enemy.sprite, enemy.shadow],
-        x: originX - 18,
-        duration: 130,
-        yoyo: true,
-        ease: 'Quad.easeOut',
-        onYoyo: () => {
-          if (enemy.state === 'fighting') {
-            this.playHeroHitReaction(frontline, enemy.attackPower);
-          }
-        },
-      });
-    }
-  }
-
-  private playHeroHitReaction(hero: HeroActor, power: number): void {
-    if (!hero.sprite.active || hero.busy) return;
-    hero.animController.playHurt();
-    hero.sprite.setTint(0xf472b6).setTintMode(Phaser.TintModes.FILL);
-    this.time.delayedCall(90, () => {
-      if (hero.sprite.active) {
-        hero.sprite.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
-      }
-    });
-    this.vfx.spawnImpactBurst({
-      x: hero.homeX,
-      y: hero.homeY - 18,
-      colorHex: 0xe11d6b,
-      count: 6,
-      speed: 14,
-    });
-    this.vfx.spawnDamageNumber(hero.homeX, hero.homeY - 40, power, false, '#fda4af');
-  }
-
-  private damageEnemy(
-    target: EnemyActor,
-    basePower: number,
-    burstHex: number,
-    textHex: string,
-    soundKind: 'slash' | 'astral',
-  ): void {
-    if (target.state === 'dead' || target.state === 'dying' || !target.sprite.active) return;
-
-    const isCrit = Math.random() > 0.7;
-    const damage = Math.round(basePower * (isCrit ? 1.85 : 0.95 + Math.random() * 0.25));
-    target.hp -= damage;
-
-    soundFX.playHit(soundKind);
-    target.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
-    this.time.delayedCall(COMBAT_CONSTANTS.hitFlashDurationMs, () => {
-      if (target.sprite.active && target.state !== 'dead') {
-        target.sprite.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
-      }
-    });
-
-    if (target.hp > 0) {
-      target.animController.playHurt();
-      this.tweens.add({
-        targets: target.sprite,
-        x: target.sprite.x + (isCrit ? 6 : 3),
-        duration: 60,
-        yoyo: true,
-        ease: 'Quad.easeOut',
-      });
-    }
-
-    if (!this.reducedMotion && isCrit) {
-      this.cameras.main.shake(80, 0.004);
-    }
-
-    this.vfx.spawnImpactBurst({
-      x: target.sprite.x,
-      y: target.sprite.y - (target.isBoss ? 30 : 18),
-      colorHex: burstHex,
-      count: isCrit ? 14 : 8,
-      speed: isCrit ? 26 : 18,
-    });
-
-    this.vfx.spawnDamageNumber(
-      target.sprite.x + (Math.random() * 14 - 7),
-      target.sprite.y - (target.isBoss ? 64 : 36),
-      damage,
-      isCrit,
-      isCrit ? '#f5c451' : textHex,
-    );
-
-    if (target.hp <= 0) {
-      this.killEnemy(target);
-    } else if (target.isBoss) {
-      this.emitHud();
-    }
-  }
-
-  private killEnemy(target: EnemyActor): void {
-    target.state = 'dying';
-    target.hp = 0;
-    target.hpBg.destroy();
-    target.hpFill.destroy();
-
-    target.animController.playDeath();
-    this.vfx.spawnImpactBurst({
-      x: target.sprite.x,
-      y: target.sprite.y - (target.isBoss ? 28 : 16),
-      colorHex: target.isBoss ? 0xe11d6b : 0xc084fc,
-      count: target.isBoss ? 28 : 14,
-      speed: target.isBoss ? 40 : 24,
-    });
-
-    this.tweens.add({
-      targets: [target.sprite, target.shadow],
-      alpha: 0,
-      duration: 420,
-      ease: 'Quad.easeOut',
-      onComplete: () => {
-        target.sprite.destroy();
-        target.shadow.destroy();
-        target.state = 'dead';
-      },
-    });
-
-    this.defeatedInWave += 1;
-    this.emitHud();
-
-    if (this.defeatedInWave >= this.totalInWave) {
-      this.waveTransition = true;
-      for (const hero of this.heroes) {
-        if (!hero.busy) hero.animController.playVictory();
-      }
-      const isFinalWave = this.waveIndex === WAVE_DEFINITIONS.length - 1;
-      this.waveDelayMs = isFinalWave
-        ? COMBAT_CONSTANTS.loopResetDelayMs
-        : COMBAT_CONSTANTS.waveAdvanceDelayMs;
-      this.emitHud();
+    // Push live combat HUD snapshot smoothly (~5Hz)
+    this.hudEmitTimerMs += clampedDelta;
+    if (this.hudEmitTimerMs >= 200) {
+      this.hudEmitTimerMs = 0;
+      this.emitHudSnapshot();
     }
   }
 
   private cleanup(): void {
+    if (this.petView) {
+      this.petView.sprite.destroy();
+      this.petView.shadow.destroy();
+      this.petView = null;
+    }
     for (const unsub of this.unsubscribers) {
       unsub();
     }

@@ -1,21 +1,22 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import type { SupportedLocale } from '../../shared/types';
-import { en } from './locales/en';
-import { ptBR } from './locales/pt-BR';
-import { es } from './locales/es';
-import type { I18nContextValue, TranslationDictionary } from './types';
+import {
+  AVAILABLE_LOCALES,
+  DEFAULT_LOCALE,
+  LOCALE_DICTIONARIES,
+  formatLocaleCurrency,
+  formatLocaleDate,
+  formatLocaleDecimal,
+  formatLocaleDurationSec,
+  formatLocaleNumber,
+  formatLocalePercent,
+  getDictionary,
+  setActiveLocale,
+  translate,
+  type I18nContextValue,
+} from '../../localization';
 
-export const LOCALE_DICTIONARIES: Record<SupportedLocale, TranslationDictionary> = {
-  en,
-  'pt-BR': ptBR,
-  es,
-};
-
-export const AVAILABLE_LOCALES: readonly { code: SupportedLocale; label: string; short: string }[] = [
-  { code: 'en', label: en.meta.localeName, short: en.meta.shortCode },
-  { code: 'pt-BR', label: ptBR.meta.localeName, short: ptBR.meta.shortCode },
-  { code: 'es', label: es.meta.localeName, short: es.meta.shortCode },
-];
+export { AVAILABLE_LOCALES, DEFAULT_LOCALE, LOCALE_DICTIONARIES };
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
@@ -26,15 +27,26 @@ interface I18nProviderProps {
 }
 
 export function I18nProvider({ locale, onChangeLocale, children }: I18nProviderProps) {
-  const value = useMemo<I18nContextValue>(
-    () => ({
-      locale,
-      dict: LOCALE_DICTIONARIES[locale] ?? en,
+  useEffect(() => {
+    setActiveLocale(locale);
+  }, [locale]);
+
+  const value = useMemo<I18nContextValue>(() => {
+    const safeLocale: SupportedLocale = locale in LOCALE_DICTIONARIES ? locale : DEFAULT_LOCALE;
+    return {
+      locale: safeLocale,
+      dict: getDictionary(safeLocale),
       setLocale: onChangeLocale,
       locales: AVAILABLE_LOCALES,
-    }),
-    [locale, onChangeLocale],
-  );
+      t: (path, vars) => translate(path, vars, safeLocale),
+      formatNumber: (v, opts) => formatLocaleNumber(v, safeLocale, opts),
+      formatDecimal: (v, digits) => formatLocaleDecimal(v, safeLocale, digits),
+      formatPercent: (ratio, digits) => formatLocalePercent(ratio, safeLocale, digits),
+      formatCurrency: (amount, label) => formatLocaleCurrency(amount, label, safeLocale),
+      formatDurationSec: (sec, digits) => formatLocaleDurationSec(sec, safeLocale, digits),
+      formatDate: (v, opts) => formatLocaleDate(v, safeLocale, opts),
+    };
+  }, [locale, onChangeLocale]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

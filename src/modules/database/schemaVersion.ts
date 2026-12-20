@@ -1,7 +1,13 @@
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 
 export const SCHEMA_COLLECTIONS = [
-  'players',
+  'users',
+  'usernames',
+  'admins',
+  'players/saves/core',
+  'players/vault/state',
+  'players/reward_claims',
+  'game_definitions',
   'player_heroes',
   'inventory_items',
   'equipped_gear',

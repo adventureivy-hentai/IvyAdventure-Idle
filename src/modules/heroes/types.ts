@@ -4,6 +4,16 @@ import type { AnimationId, HeroId } from '../../shared/ids';
 export type HeroRole = 'vanguard' | 'striker' | 'arcanist' | 'support';
 
 export type HeroLocaleKey =
+  | 'hero_lilith_vampire'
+  | 'hero_seraphine_priestess'
+  | 'hero_ravenna_assassin'
+  | 'hero_morgana_witch'
+  | 'hero_valeria_knight'
+  | 'hero_nyx_succubus'
+  | 'hero_evelyn_huntress'
+  | 'hero_celestia_empress'
+  | 'hero_akasha_berserker'
+  | 'hero_isabella_nun'
   | 'hero_lyra_crimson'
   | 'hero_kael_shadow'
   | 'hero_soren_gale'

@@ -17,14 +17,13 @@ export class VfxManager {
   }
 
   public spawnImpactBurst(options: VfxBurstOptions): void {
-    const multiplier =
-      this.settings.reducedMotion
-        ? 0.35
-        : this.settings.intensity === 'low'
-          ? 0.5
-          : this.settings.intensity === 'high'
-            ? 1.5
-            : 1;
+    const multiplier = this.settings.reducedMotion
+      ? 0.35
+      : this.settings.intensity === 'low'
+        ? 0.5
+        : this.settings.intensity === 'high'
+          ? 1.5
+          : 1;
 
     const total = Math.max(2, Math.round(options.count * multiplier));
 
@@ -70,11 +69,31 @@ export class VfxManager {
     });
   }
 
-  public spawnDamageNumber(x: number, y: number, value: number, isCrit: boolean, color: string): void {
+  public spawnAuraRing(x: number, y: number, colorHex: number, radius = 22): void {
+    const ring = this.scene.add.circle(x, y, radius * 0.5, colorHex, 0).setDepth(22);
+    ring.setStrokeStyle(2, colorHex, 0.9);
+    this.scene.tweens.add({
+      targets: ring,
+      scaleX: 2.1,
+      scaleY: 1.5,
+      alpha: 0,
+      duration: 380,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+  }
+
+  public spawnFloatingText(
+    x: number,
+    y: number,
+    label: string,
+    color: string,
+    large = false,
+  ): void {
     const text = this.scene.add
-      .text(Math.round(x), Math.round(y), isCrit ? `${value}!` : `${value}`, {
+      .text(Math.round(x), Math.round(y), label, {
         fontFamily: 'Silkscreen, monospace',
-        fontSize: isCrit ? '11px' : '9px',
+        fontSize: large ? '11px' : '9px',
         color,
         stroke: '#090612',
         strokeThickness: 3,
@@ -84,11 +103,15 @@ export class VfxManager {
 
     this.scene.tweens.add({
       targets: text,
-      y: Math.round(y - (isCrit ? 26 : 19)),
+      y: Math.round(y - (large ? 26 : 19)),
       alpha: 0,
-      duration: isCrit ? 760 : 620,
+      duration: large ? 780 : 620,
       ease: 'Cubic.easeOut',
       onComplete: () => text.destroy(),
     });
+  }
+
+  public spawnDamageNumber(x: number, y: number, value: number, isCrit: boolean, color: string): void {
+    this.spawnFloatingText(x, y, isCrit ? `${value}!` : `${value}`, color, isCrit);
   }
 }

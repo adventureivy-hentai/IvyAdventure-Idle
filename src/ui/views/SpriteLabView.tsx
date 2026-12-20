@@ -27,7 +27,7 @@ export function SpriteLabView() {
   const { dict } = useI18n();
   const characters = useMemo(() => characterAnimationRegistry.getAll(), []);
 
-  const [selectedId, setSelectedId] = useState<string>(characters[0]?.id ?? 'hero_lyra_crimson');
+  const [selectedId, setSelectedId] = useState<string>(characters[0]?.id ?? 'hero_lilith_vampire');
   const [selectedState, setSelectedState] = useState<AnimationStateKey>('idle');
   const [playing, setPlaying] = useState<boolean>(true);
   const [speedMultiplier, setSpeedMultiplier] = useState<number>(1);

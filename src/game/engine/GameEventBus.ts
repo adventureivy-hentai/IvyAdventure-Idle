@@ -1,5 +1,21 @@
 import type { BiomeKey } from '../battlefield/types';
+import type { CombatHudSnapshot, EncounterConfig, EncounterMode, HeroCombatBonus, UnitDamageStats } from '../combat/types';
 import type { BattleSpeed, FxIntensity } from '../../shared/types';
+import type { CombatRewardTick } from '../../modules/idle/types';
+
+export interface EncounterResultPayload {
+  readonly victory: boolean;
+  readonly mode: EncounterMode;
+  readonly regionId?: string;
+  readonly dungeonId?: string;
+  readonly difficulty?: string;
+  readonly towerFloor?: number;
+  readonly stage: number;
+  readonly elapsedSec: number;
+  readonly bossId?: string;
+  readonly bossDefeated: boolean;
+  readonly stats: readonly UnitDamageStats[];
+}
 
 export type LoadingStepKey =
   | 'loadingStepInit'
@@ -18,39 +34,33 @@ export interface FxSettingsPayload {
   readonly reducedMotion: boolean;
 }
 
-export interface BossHudSnapshot {
-  readonly name: string;
-  readonly hp: number;
-  readonly maxHp: number;
-}
-
-export interface BattleHudSnapshot {
-  readonly stage: number;
-  readonly wave: number;
-  readonly totalWaves: number;
-  readonly defeatedInWave: number;
-  readonly totalInWave: number;
-  readonly waveTransition: boolean;
-  readonly boss: BossHudSnapshot | null;
-}
-
 export interface ReloadCharacterPayload {
   readonly characterId: string;
   readonly customImageUrl?: string;
+}
+
+export interface ActivePetPayload {
+  readonly petId: string;
+  readonly hasBattlefieldSprite: boolean;
 }
 
 type EventMap = {
   'boot:progress': LoadingProgressPayload;
   'boot:complete': undefined;
   'scene:ready': { biome: BiomeKey };
-  'battle:hud': BattleHudSnapshot;
+  'battle:hud': CombatHudSnapshot;
+  'battle:reward': CombatRewardTick;
+  'battle:encounterResult': EncounterResultPayload;
   'cmd:setBiome': BiomeKey;
+  'cmd:launchEncounter': EncounterConfig | null;
   'cmd:setPaused': boolean;
   'cmd:setSpeed': BattleSpeed;
   'cmd:setFx': FxSettingsPayload;
   'cmd:resetScene': undefined;
   'cmd:nextWave': undefined;
   'cmd:reloadCharacter': ReloadCharacterPayload;
+  'cmd:applyEquipmentBonuses': Record<string, HeroCombatBonus>;
+  'cmd:setActivePet': ActivePetPayload | null;
 };
 
 type Listener<K extends keyof EventMap> = EventMap[K] extends undefined
