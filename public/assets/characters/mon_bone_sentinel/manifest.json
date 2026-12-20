@@ -1,0 +1,71 @@
+{
+  "id": "mon_bone_sentinel",
+  "name": "Bone Sentinel",
+  "category": "monster",
+  "format": "spritesheet",
+  "spriteSheet": "/assets/characters/mon_bone_sentinel/spritesheet.png",
+  "portrait": "/assets/characters/mon_bone_sentinel/portrait.png",
+  "frameWidth": 24,
+  "frameHeight": 24,
+  "margin": 0,
+  "spacing": 0,
+  "scale": 2.05,
+  "originX": 0.5,
+  "originY": 1,
+  "totalFrames": 9,
+  "sheetWidth": 216,
+  "sheetHeight": 24,
+  "temporary": true,
+  "license": "Original IvyAdventure temporary pixel-art placeholder",
+  "animations": {
+    "idle": {
+      "startFrame": 0,
+      "frameCount": 2,
+      "frameRate": 3,
+      "repeat": -1,
+      "loop": true
+    },
+    "walk": {
+      "startFrame": 2,
+      "frameCount": 2,
+      "frameRate": 6,
+      "repeat": -1,
+      "loop": true
+    },
+    "attack": {
+      "startFrame": 4,
+      "frameCount": 1,
+      "frameRate": 7,
+      "repeat": 0,
+      "loop": false
+    },
+    "skill": {
+      "startFrame": 5,
+      "frameCount": 1,
+      "frameRate": 6,
+      "repeat": 0,
+      "loop": false
+    },
+    "hurt": {
+      "startFrame": 6,
+      "frameCount": 1,
+      "frameRate": 8,
+      "repeat": 0,
+      "loop": false
+    },
+    "death": {
+      "startFrame": 7,
+      "frameCount": 1,
+      "frameRate": 5,
+      "repeat": 0,
+      "loop": false
+    },
+    "victory": {
+      "startFrame": 8,
+      "frameCount": 1,
+      "frameRate": 4,
+      "repeat": -1,
+      "loop": true
+    }
+  }
+}

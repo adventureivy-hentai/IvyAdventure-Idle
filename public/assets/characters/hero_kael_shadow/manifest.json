@@ -1,0 +1,71 @@
+{
+  "id": "hero_kael_shadow",
+  "name": "Kael",
+  "category": "hero",
+  "format": "spritesheet",
+  "spriteSheet": "/assets/characters/hero_kael_shadow/spritesheet.png",
+  "portrait": "/assets/characters/hero_kael_shadow/portrait.png",
+  "frameWidth": 28,
+  "frameHeight": 30,
+  "margin": 1,
+  "spacing": 2,
+  "scale": 1.85,
+  "originX": 0.5,
+  "originY": 1,
+  "totalFrames": 10,
+  "sheetWidth": 300,
+  "sheetHeight": 32,
+  "temporary": true,
+  "license": "Original IvyAdventure temporary pixel-art placeholder",
+  "animations": {
+    "idle": {
+      "startFrame": 0,
+      "frameCount": 3,
+      "frameRate": 3,
+      "repeat": -1,
+      "loop": true
+    },
+    "walk": {
+      "startFrame": 3,
+      "frameCount": 2,
+      "frameRate": 6,
+      "repeat": -1,
+      "loop": true
+    },
+    "attack": {
+      "startFrame": 5,
+      "frameCount": 1,
+      "frameRate": 7,
+      "repeat": 0,
+      "loop": false
+    },
+    "skill": {
+      "startFrame": 6,
+      "frameCount": 1,
+      "frameRate": 6,
+      "repeat": 0,
+      "loop": false
+    },
+    "hurt": {
+      "startFrame": 7,
+      "frameCount": 1,
+      "frameRate": 8,
+      "repeat": 0,
+      "loop": false
+    },
+    "death": {
+      "startFrame": 8,
+      "frameCount": 1,
+      "frameRate": 5,
+      "repeat": 0,
+      "loop": false
+    },
+    "victory": {
+      "startFrame": 9,
+      "frameCount": 1,
+      "frameRate": 4,
+      "repeat": -1,
+      "loop": true
+    }
+  }
+}

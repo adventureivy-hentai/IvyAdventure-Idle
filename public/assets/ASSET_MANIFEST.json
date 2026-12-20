@@ -1,0 +1,108 @@
+{
+  "project": "IVYADVENTURE: Dark Idle Legends",
+  "stage": "stage-02",
+  "updatedAt": "2026-12-20",
+  "thirdPartyAssets": [],
+  "policy": "No unverified or hotlinked third-party images are used. All Stage 02 visuals are original temporary procedural pixel-art spritesheets and parallax layers generated locally inside src/game/assets/, safe for commercial use and ready to be swapped with final commissioned or CC0 (e.g., Kenney / verified OpenGameArt) atlases in future stages.",
+  "assets": [
+    {
+      "id": "asset_hero_lyra",
+      "key": "sheet_hero_lyra",
+      "category": "hero_spritesheet",
+      "origin": "original_temporary_procedural",
+      "license": "Project Original (CC0-equivalent internal placeholder)",
+      "frameSize": "24x26",
+      "frames": 5
+    },
+    {
+      "id": "asset_hero_kael",
+      "key": "sheet_hero_kael",
+      "category": "hero_spritesheet",
+      "origin": "original_temporary_procedural",
+      "license": "Project Original (CC0-equivalent internal placeholder)",
+      "frameSize": "24x26",
+      "frames": 5
+    },
+    {
+      "id": "asset_hero_soren",
+      "key": "sheet_hero_soren",
+      "category": "hero_spritesheet",
+      "origin": "original_temporary_procedural",
+      "license": "Project Original (CC0-equivalent internal placeholder)",
+      "frameSize": "24x26",
+      "frames": 5
+    },
+    {
+      "id": "asset_hero_mira",
+      "key": "sheet_hero_mira",
+      "category": "hero_spritesheet",
+      "origin": "original_temporary_procedural",
+      "license": "Project Original (CC0-equivalent internal placeholder)",
+      "frameSize": "24x26",
+      "frames": 5
+    },
+    {
+      "id": "asset_hero_vael",
+      "key": "sheet_hero_vael",
+      "category": "hero_spritesheet",
+      "origin": "original_temporary_procedural",
+      "license": "Project Original (CC0-equivalent internal placeholder)",
+      "frameSize": "24x26",
+      "frames": 5
+    },
+    {
+      "id": "asset_mon_wisp",
+      "key": "sheet_mon_wisp",
+      "category": "enemy_spritesheet",
+      "origin": "original_temporary_procedural",
+      "license": "Project Original (CC0-equivalent internal placeholder)",
+      "frameSize": "24x20",
+      "frames": 5
+    },
+    {
+      "id": "asset_mon_sentinel",
+      "key": "sheet_mon_sentinel",
+      "category": "enemy_spritesheet",
+      "origin": "original_temporary_procedural",
+      "license": "Project Original (CC0-equivalent internal placeholder)",
+      "frameSize": "24x24",
+      "frames": 5
+    },
+    {
+      "id": "asset_mon_hound",
+      "key": "sheet_mon_hound",
+      "category": "enemy_spritesheet",
+      "origin": "original_temporary_procedural",
+      "license": "Project Original (CC0-equivalent internal placeholder)",
+      "frameSize": "26x18",
+      "frames": 5
+    },
+    {
+      "id": "asset_boss_warden",
+      "key": "sheet_boss_warden",
+      "category": "boss_spritesheet",
+      "origin": "original_temporary_procedural",
+      "license": "Project Original (CC0-equivalent internal placeholder)",
+      "frameSize": "32x30",
+      "frames": 5
+    },
+    {
+      "id": "asset_prop_torch",
+      "key": "sheet_prop_torch",
+      "category": "prop_spritesheet",
+      "origin": "original_temporary_procedural",
+      "license": "Project Original (CC0-equivalent internal placeholder)",
+      "frameSize": "10x18",
+      "frames": 4
+    },
+    {
+      "id": "asset_env_biomes",
+      "key": "bg_*",
+      "category": "environment_layer",
+      "origin": "original_temporary_procedural",
+      "license": "Project Original (CC0-equivalent internal placeholder)",
+      "frameSize": "512x288",
+      "frames": 6
+    }
+  ]
+}

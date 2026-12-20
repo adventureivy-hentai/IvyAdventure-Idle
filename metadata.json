@@ -1,0 +1,6 @@
+{
+  "name": "IvyAdventure: Dark Idle Legends",
+  "description": "Gothic dark fantasy anime pixel-art side-scrolling idle RPG built with React, TypeScript, and Phaser 3.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
